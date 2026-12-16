@@ -26,7 +26,7 @@ namespace Robomongo
     class ConnectionMenu;
     class App;
     class ExplorerWidget;
-    class WelcomeTab;
+    class AiAssistantWidget;
 
     class MainWindow : public QMainWindow
     {
@@ -36,7 +36,21 @@ namespace Robomongo
         typedef QMainWindow BaseClass;
         MainWindow();
 
-        WelcomeTab* getWelcomeTab();
+
+        /**
+         * @brief Database explorer, if it was created.
+         */
+        ExplorerWidget* explorerWidget() const { return _explorer; }
+
+        /**
+         * @brief AI assistant dock content, if it was created.
+         */
+        AiAssistantWidget* aiAssistantWidget() const { return _aiAssistant; }
+
+        /**
+         * @brief Work area (query/script tabs).
+         */
+        WorkAreaTabWidget* workAreaWidget() const { return _workArea; }
         void showQueryWidgetProgressBar() const;
         void hideQueryWidgetProgressBar() const;
 
@@ -96,7 +110,6 @@ namespace Robomongo
         void setUtcTimeZone();
         void setLocalTimeZone();
         void openPreferences();
-        void openWelcomeTab();
 
         void onConnectToolbarVisibilityChanged(bool isVisisble);
         void onOpenSaveToolbarVisibilityChanged(bool isVisisble);
@@ -129,6 +142,8 @@ namespace Robomongo
         void adjustUpdatesBarHeight();
 
         QDockWidget *_logDock;
+        QDockWidget *_aiDock;
+        AiAssistantWidget *_aiAssistant;
 
         WorkAreaTabWidget *_workArea;
 
@@ -162,6 +177,9 @@ namespace Robomongo
 #endif
 
         bool _allowExit;
+
+        // Maximize once the startup connections dialog has been dismissed.
+        bool _startupMaximizeApplied = false;
         bool _updateMenusAtStart = true;
     };
 

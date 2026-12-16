@@ -120,7 +120,15 @@ if(SYSTEM_WINDOWS)
 elseif(SYSTEM_MACOSX)
   list(APPEND MongoDB_LIBS -lcurl) 
 elseif(SYSTEM_LINUX)  
-  list(APPEND MongoDB_LIBS -lresolv -lcurl) 
+  list(APPEND MongoDB_LIBS -lresolv -lcurl)
+
+  # dino-robomongo Linux fix: the shell objects reference the legacy
+  # glibc-internal names __res_nsearch/__dn_expand, which modern glibc
+  # (>= 2.34) only provides as non-default versioned compat symbols.
+  # Link a small shim that forwards them to the public resolver API.
+  add_library(mongodb_resolv_shim STATIC EXCLUDE_FROM_ALL
+      ${CMAKE_CURRENT_LIST_DIR}/linux_resolv_shim.c)
+  list(APPEND MongoDB_LIBS mongodb_resolv_shim)
 endif()
 
 # Get MongoDB repository recent tag

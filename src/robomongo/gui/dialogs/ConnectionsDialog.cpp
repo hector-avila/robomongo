@@ -25,7 +25,6 @@
 #include "robomongo/gui/GuiRegistry.h"
 #include "robomongo/gui/dialogs/ConnectionDialog.h"
 #include "robomongo/gui/MainWindow.h"
-#include "robomongo/gui/widgets/workarea/WelcomeTab.h"
 #include "robomongo/utils/common.h"
 
 namespace Robomongo
@@ -343,15 +342,6 @@ namespace Robomongo
 
         if (answer != QMessageBox::Yes)
             return;
-
-        /* Temporarily disabling Recent Connections feature
-        _settingsManager->deleteRecentConnection(connSettings);
-        // Remove from WelcomeTab
-        for (auto widget : QApplication::topLevelWidgets()) {
-            if (auto mainWin = dynamic_cast<MainWindow*>(widget))
-                mainWin->getWelcomeTab()->removeRecentConnectionItem(connSettings);
-        }
-        */
 
         _settingsManager->removeConnection(connSettings);
 

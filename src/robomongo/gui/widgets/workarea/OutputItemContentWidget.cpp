@@ -139,6 +139,9 @@ namespace Robomongo
             _header->paging()->setSkip(_aggrInfo.skip);
         }
 
+        _currentSkip = _initialSkip;
+        updatePagingButtons();
+
         _header->setTime(QString("%1 sec.").arg(secs, 0, 'g', 3));
 
         QVBoxLayout *layout = new QVBoxLayout();
@@ -399,9 +402,39 @@ namespace Robomongo
         update(documents, aggrInfo.skip, aggrInfo.batchSize);
     }
 
+    void OutputItemContentWidget::updatePagingButtons()
+    {
+        if (!_header || !_header->paging())
+            return;
+
+        int const batchSize = _header->paging()->batchSize();
+
+        // "Previous" is only meaningful once we moved away from the first page.
+        _header->paging()->setCanGoLeft(_currentSkip > _initialSkip);
+
+        // "Next" is available while the page came back full; when the query sets
+        // an explicit limit, it must still have documents left to show.
+        bool moreAvailable = batchSize > 0 && static_cast<int>(_documents.size()) >= batchSize;
+        if (_initialLimit > 0) {
+            int const shownUpTo = _currentSkip + static_cast<int>(_documents.size());
+            moreAvailable = moreAvailable && shownUpTo < _initialLimit;
+        }
+
+        _header->paging()->setCanGoNext(moreAvailable);
+    }
+
     void OutputItemContentWidget::update(const std::vector<MongoDocumentPtr> &documents, int skip, int batchSize)
     {
+        // The requested page is beyond the end of the result set: keep the current
+        // documents on screen and just close the pager instead of clearing the grid.
+        if (documents.empty() && skip > _initialSkip && !_documents.empty()) {
+            _header->paging()->setSkip(_currentSkip);
+            _header->paging()->setCanGoNext(false);
+            return;
+        }
+
         _documents = documents;
+        _currentSkip = skip;
 
         _header->paging()->setSkip(skip);
         _header->paging()->setBatchSize(batchSize);
@@ -428,6 +461,7 @@ namespace Robomongo
             _textView = NULL;
         }
         configureModel();
+        updatePagingButtons();
     }
 
     void OutputItemContentWidget::showText()

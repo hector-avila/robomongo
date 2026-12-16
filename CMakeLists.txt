@@ -61,17 +61,16 @@ if (SYSTEM_MACOSX)
 endif()
 
 # Projects
+# dino-robomongo: use libssh2 1.9.0 on Linux as well. The 1.7.0 sources
+# predate OpenSSL 1.1 opaque structs and fail to build against the
+# OpenSSL 1.1.1 that the shell and the app are linked with.
 set(LIBSSH2_VERSION 1.9.0)
-if(SYSTEM_LINUX)
-    set(LIBSSH2_VERSION 1.7.0)
-endif()
 set(LIBSSH2_DIR src/third-party/libssh2-${LIBSSH2_VERSION})
 set(QJSON_VERSION 0.8.1)
 set(QJSON_DIR src/third-party/qjson-${QJSON_VERSION})
 set(QSCINTILLA_VERSION 2.8.4)
 set(QSCINTILLA_DIR src/third-party/qscintilla-${QSCINTILLA_VERSION})
 set(ESPRIMA_VERSION 2.7.3)
-set(ESPRIMA_DIR src/third-party/esprima-${ESPRIMA_VERSION})
 # todo: Use equivalent vars from googletest cmake files. Currently they are somehow not working.
 set(GOOGLE_TEST_VERSION 1.8.1)
 set(GOOGLE_TEST_DIR src/third-party/googletest-${GOOGLE_TEST_VERSION})
@@ -80,9 +79,15 @@ add_subdirectory(${LIBSSH2_DIR})
 add_subdirectory(src/robomongo/ssh)
 add_subdirectory(${QJSON_DIR})
 add_subdirectory(${QSCINTILLA_DIR})
-add_subdirectory(${GOOGLE_TEST_DIR})
+if(NOT SYSTEM_LINUX)
+    # Unit tests are disabled on Linux (see src/robomongo-unit-tests), so do not
+    # build the vendored GoogleTest there.
+    add_subdirectory(${GOOGLE_TEST_DIR})
+endif()
 add_subdirectory(src/robomongo)
-add_subdirectory(src/robomongo-unit-tests)
+if(NOT SYSTEM_LINUX)
+    add_subdirectory(src/robomongo-unit-tests)
+endif()
 
 # Show configuration summary
 include(RobomongoConfigurationSummary)

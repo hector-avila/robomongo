@@ -58,6 +58,10 @@ set(SOURCES
     core/mongodb/MongoWorker.cpp
     core/mongodb/ReplicaSet.cpp
     core/settings/SettingsManager.cpp
+    core/ai/AiConversation.cpp
+    core/ai/AiSchema.cpp
+    core/ai/AiPrompts.cpp
+    core/ai/OpenRouterClient.cpp
     core/AppRegistry.cpp
     utils/StringOperations.cpp
     utils/common.cpp
@@ -66,7 +70,6 @@ set(SOURCES
 
     # Isolated Scope #3
     gui/GuiRegistry.cpp
-    gui/StartupSplash.cpp
     gui/dialogs/AboutDialog.cpp
     gui/dialogs/EulaDialog.cpp
     gui/dialogs/ConnectionAdvancedTab.cpp
@@ -133,9 +136,10 @@ set(SOURCES
     gui/widgets/workarea/QueryWidget.cpp
     gui/widgets/workarea/WorkAreaTabBar.cpp
     gui/widgets/workarea/WorkAreaTabWidget.cpp
-    gui/widgets/workarea/WelcomeTab.cpp
 
     # Final scope
+    gui/widgets/ai/AiAssistantWidget.cpp
+    gui/dialogs/AiConversationsDialog.cpp
     gui/widgets/LogWidget.cpp
     gui/MainWindow.cpp
 

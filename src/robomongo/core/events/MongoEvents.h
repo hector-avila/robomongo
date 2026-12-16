@@ -1394,6 +1394,56 @@ namespace Robomongo
         bool const informUser = false;
     };
 
+    /**
+     * @brief Sample documents + indexes of a collection for the AI assistant.
+     *
+     * This request is always served by the embedded legacy MongoDB driver, so
+     * that document/type information matches exactly what the shell executes.
+     */
+    class AiSampleCollectionRequest : public Event
+    {
+        R_EVENT
+
+    public:
+        AiSampleCollectionRequest(QObject *sender, const CollectionInfo &info, int sampleSize) :
+            Event(sender),
+            _info(info),
+            _sampleSize(sampleSize) {}
+
+        CollectionInfo info() const { return _info; }
+        int sampleSize() const { return _sampleSize; }
+
+    private:
+        CollectionInfo _info;
+        int _sampleSize;
+    };
+
+    class AiSampleCollectionResponse : public Event
+    {
+        R_EVENT
+
+    public:
+        AiSampleCollectionResponse(QObject *sender, const CollectionInfo &info,
+                                   const std::vector<MongoDocumentPtr> &documents,
+                                   const std::vector<std::string> &indexes) :
+            Event(sender),
+            _info(info),
+            _documents(documents),
+            _indexes(indexes) {}
+
+        AiSampleCollectionResponse(QObject *sender, const EventError &error) :
+            Event(sender, error) {}
+
+        CollectionInfo info() const { return _info; }
+        std::vector<MongoDocumentPtr> documents() const { return _documents; }
+        std::vector<std::string> indexes() const { return _indexes; }
+
+    private:
+        CollectionInfo _info;
+        std::vector<MongoDocumentPtr> _documents;
+        std::vector<std::string> _indexes;
+    };
+
     class StopScriptRequest : public Event
     {
     R_EVENT

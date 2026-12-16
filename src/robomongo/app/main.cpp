@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QTimer>
 #include <QDesktopWidget>
 #include <QIcon>
 
@@ -20,7 +21,6 @@
 #include "robomongo/core/utils/Logger.h"       
 #include "robomongo/gui/MainWindow.h"
 #include "robomongo/gui/AppStyle.h"
-#include "robomongo/gui/StartupSplash.h"
 #include "robomongo/gui/dialogs/EulaDialog.h"
 #include "robomongo/ssh/ssh.h"
 #include "robomongo/utils/RoboCrypt.h"       
@@ -63,7 +63,6 @@ int main(int argc, char *argv[], char** envp)
     // Initialize Qt application
     QApplication app(argc, argv);
     app.setWindowIcon(QIcon(":/robomongo/icons/logo-256x256.png"));
-    Robomongo::showStartupSplash(app);
 
     // On Unix/Linux Qt is configured to use the system locale settings by default.
     // This can cause a conflict when using POSIX functions, for instance, when
@@ -107,6 +106,10 @@ int main(int argc, char *argv[], char** envp)
     // Application main window
     Robomongo::MainWindow mainWindow;
     mainWindow.show();
+
+    // Always start maximized. Some window managers ignore showMaximized() when
+    // it is called before the event loop starts, so request it once running.
+    QTimer::singleShot(50, &mainWindow, [&mainWindow]() { mainWindow.showMaximized(); });
 
     for(auto const& msgAndSeverity : Robomongo::RoboCrypt::roboCryptLogs())
         Robomongo::LOG_MSG(msgAndSeverity.first, msgAndSeverity.second);

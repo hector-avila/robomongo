@@ -46,6 +46,21 @@ namespace Robomongo
         void enterTableMode();
         void enterCustomMode();
         void setScriptFocus();
+
+        /**
+         * @brief Replaces the editor content of this query tab.
+         */
+        void setScriptText(const QString &text);
+
+        /**
+         * @brief Current editor content of this query tab.
+         */
+        QString scriptText() const;
+
+        /**
+         * @brief Error message of the last execution in this tab, if any.
+         */
+        QString lastErrorMessage() const;
         void showAutocompletion();
         void hideAutocompletion();
         void setCurrentDatabase(const std::string &dbname);

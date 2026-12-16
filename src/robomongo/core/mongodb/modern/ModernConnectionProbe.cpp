@@ -48,10 +48,12 @@ namespace Robomongo
     {
         ModernDriverInfo info;
 
-        if (settings.isReplicaSet() || settings.sshSettings()->enabled() ||
-            settings.sslSettings()->sslEnabled()) {
+        // Only SSH tunnels are excluded: the modern driver cannot be routed
+        // through the embedded tunnel. TLS and replica sets are supported by the
+        // driver URI (see modernDirectUri), and they are required for reads
+        // (paging, exports) to work against modern servers.
+        if (settings.sshSettings()->enabled())
             return info;
-        }
 
         try {
             modernDriverRuntime();

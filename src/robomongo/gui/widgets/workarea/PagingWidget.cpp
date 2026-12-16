@@ -24,7 +24,9 @@ namespace
 namespace Robomongo
 {
     PagingWidget::PagingWidget(QWidget *parent)
-        :BaseClass(parent)
+        :BaseClass(parent),
+        _leftButton(nullptr),
+        _rightButton(nullptr)
     {
         _skipEdit = new QLineEdit;
         _batchSizeEdit = new QLineEdit;
@@ -41,10 +43,10 @@ namespace Robomongo
         _skipEdit->setFixedWidth(width);
         _batchSizeEdit->setFixedWidth(width);
 
-        QPushButton *leftButton = createButtonWithIcon(GuiRegistry::instance().leftIcon());
-        QPushButton *rightButton = createButtonWithIcon(GuiRegistry::instance().rightIcon());
-        VERIFY(connect(leftButton, SIGNAL(clicked()), this, SLOT(leftButton_clicked())));
-        VERIFY(connect(rightButton, SIGNAL(clicked()), this, SLOT(rightButton_clicked())));
+        _leftButton = createButtonWithIcon(GuiRegistry::instance().leftIcon());
+        _rightButton = createButtonWithIcon(GuiRegistry::instance().rightIcon());
+        VERIFY(connect(_leftButton, SIGNAL(clicked()), this, SLOT(leftButton_clicked())));
+        VERIFY(connect(_rightButton, SIGNAL(clicked()), this, SLOT(rightButton_clicked())));
 
         VERIFY(connect(_batchSizeEdit, SIGNAL(returnPressed()), this, SLOT(refresh())));
         VERIFY(connect(_skipEdit, SIGNAL(returnPressed()), this, SLOT(refresh())));
@@ -53,13 +55,13 @@ namespace Robomongo
         layout->setSpacing(0);
         layout->setContentsMargins(0, 0, 0, 0);
 
-        layout->addWidget(leftButton);
+        layout->addWidget(_leftButton);
         layout->addSpacing(0);
         layout->addWidget(_skipEdit);
         layout->addSpacing(1);
         layout->addWidget(_batchSizeEdit);
         layout->addSpacing(0);
-        layout->addWidget(rightButton);
+        layout->addWidget(_rightButton);
         setLayout(layout);
     }
 
@@ -76,6 +78,18 @@ namespace Robomongo
 
         _batchSizeEdit->setText(QString::number(batchSize));
         show();
+    }
+
+    void PagingWidget::setCanGoLeft(bool enabled)
+    {
+        if (_leftButton)
+            _leftButton->setEnabled(enabled);
+    }
+
+    void PagingWidget::setCanGoNext(bool enabled)
+    {
+        if (_rightButton)
+            _rightButton->setEnabled(enabled);
     }
 
     int PagingWidget::batchSize() const

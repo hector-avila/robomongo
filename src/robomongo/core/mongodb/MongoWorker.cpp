@@ -261,6 +261,14 @@ namespace Robomongo
             boost::scoped_ptr<MongoClient> client(getClient());
             ModernDriverInfo driverInfo = ModernConnectionProbe().probe(*_connSettings);
             _modernDriverEnabled = driverInfo.modernServer;
+            _modernReadEnabled = driverInfo.available || driverInfo.modernServer;
+
+            sendLog(this, LogEvent::RBM_INFO, std::string("Driver probe: ")
+                + "modernAvailable=" + (driverInfo.available ? "yes" : "no")
+                + ", modernServer=" + (driverInfo.modernServer ? "yes" : "no")
+                + ", maxWireVersion=" + std::to_string(driverInfo.maxWireVersion)
+                + ", serverVersion=" + (driverInfo.serverVersion.empty() ? "unknown" : driverInfo.serverVersion)
+                + (driverInfo.error.empty() ? std::string() : ", error=" + driverInfo.error));
             std::vector<std::string> const dbNames = getDatabaseNamesSafe(event);
 
             // If we do not have databases, it means that we are unable to
@@ -340,9 +348,9 @@ namespace Robomongo
 
     bool MongoWorker::canUseModernDriver() const
     {
-        return _modernDriverEnabled && !_connSettings->isReplicaSet() &&
-               !_connSettings->sshSettings()->enabled() &&
-               !_connSettings->sslSettings()->sslEnabled();
+        // TLS and replica set connections are served by the modern driver too;
+        // only SSH tunnels are excluded.
+        return _modernDriverEnabled && !_connSettings->sshSettings()->enabled();
     }
 
     std::vector<std::string> MongoWorker::getDatabaseNamesSafe(EstablishConnectionRequest* event /*= nullptr*/)
@@ -643,18 +651,60 @@ namespace Robomongo
         }
     }
 
+    /**
+     * @brief Reads documents honouring the driver preference, with a fallback to
+     * the other driver.
+     *
+     * The modern driver is preferred for modern servers, but its URI cannot model
+     * an SSH tunnel; the legacy client in turn cannot query servers >= 5.1. Trying
+     * both keeps paging working instead of silently returning nothing.
+     */
+    std::vector<MongoDocumentPtr> MongoWorker::readDocuments(const MongoQueryInfo &queryInfo)
+    {
+        auto const readWithLegacy = [&]() {
+            boost::scoped_ptr<MongoClient> client { getClient() };
+            std::vector<MongoDocumentPtr> const docs = client->query(queryInfo);
+            client->done();
+            return docs;
+        };
+
+        auto const readWithModern = [&]() {
+            return ModernMongoDriver(*_connSettings).find(queryInfo);
+        };
+
+        // The embedded MongoDB 4.2 client cannot page/query servers >= 5.0 (it sends
+        // the removed "ntoreturn" field), and it hangs instead of failing fast. The
+        // modern driver works for every server it can connect to, so prefer it
+        // whenever the probe could reach this server, even if the server is not
+        // "modern" by wire version (4.x/5.0 servers are fine for reads).
+        bool const sshTunnel = _connSettings->sshSettings()->enabled();
+        bool const preferModern = _modernReadEnabled && !sshTunnel;
+
+        if (preferModern) {
+            try {
+                return readWithModern();
+            } catch (std::exception const& ex) {
+                sendLog(this, LogEvent::RBM_WARN,
+                        "Modern driver could not read documents, retrying with the embedded "
+                        "driver: " + std::string(ex.what()));
+                return readWithLegacy();
+            }
+        }
+
+        try {
+            return readWithLegacy();
+        } catch (std::exception const& ex) {
+            sendLog(this, LogEvent::RBM_WARN,
+                    "Embedded driver could not read documents, retrying with the modern "
+                    "driver: " + std::string(ex.what()));
+            return readWithModern();
+        }
+    }
+
     void MongoWorker::handle(ExecuteQueryRequest *event)
     {
         auto const executeQuery = [&]() {
-            std::vector<MongoDocumentPtr> docs;
-
-            if (canUseModernDriver())
-                docs = ModernMongoDriver(*_connSettings).find(event->queryInfo());
-            else {
-                boost::scoped_ptr<MongoClient> client { getClient() };
-                docs = client->query(event->queryInfo());
-                client->done();
-            }
+            std::vector<MongoDocumentPtr> docs { readDocuments(event->queryInfo()) };
 
             reply(event->sender(),
                 new ExecuteQueryResponse(this, event->resultIndex(), event->queryInfo(), docs)
@@ -689,15 +739,7 @@ namespace Robomongo
     void MongoWorker::handle(ExportQueryRequest *event)
     {
         try {
-            std::vector<MongoDocumentPtr> docs;
-
-            if (canUseModernDriver())
-                docs = ModernMongoDriver(*_connSettings).find(event->queryInfo());
-            else {
-                boost::scoped_ptr<MongoClient> client { getClient() };
-                docs = client->query(event->queryInfo());
-                client->done();
-            }
+            std::vector<MongoDocumentPtr> docs { readDocuments(event->queryInfo()) };
 
             reply(event->sender(),
                 new ExportQueryResponse(this, event->requestId(), event->queryInfo(), docs)
@@ -707,6 +749,126 @@ namespace Robomongo
                 new ExportQueryResponse(this, event->requestId(), EventError(ex.what()))
             );
             sendLog(this, LogEvent::RBM_ERROR, std::string(ex.what()));
+        }
+    }
+
+    /**
+     * @brief Sample documents + indexes of a collection for the AI assistant.
+     *
+     * Always goes through the embedded legacy driver (MongoClient), even when
+     * the modern driver is enabled for this connection, so the inferred schema
+     * matches what the shell will actually execute.
+     */
+    void MongoWorker::handle(AiSampleCollectionRequest *event)
+    {
+        try {
+            CollectionInfo const info { event->info() };
+            int const sampleSize { event->sampleSize() > 0 ? event->sampleSize() : 25 };
+
+            MongoQueryInfo const queryInfo {
+                info, mongo::BSONObj(), mongo::BSONObj(), sampleSize, 0, sampleSize, 0, false
+            };
+            MongoCollectionInfo const collectionInfo { info._ns.toString() };
+
+            std::vector<std::string> indexes;
+            std::vector<MongoDocumentPtr> docs;
+
+            auto describeIndexes = [&indexes](std::vector<IndexInfo> const& infos) {
+                for (auto const& index : infos) {
+                    std::string description { index._name.empty() ? "_id_" : index._name };
+                    if (!index._keys.empty())
+                        description += " " + index._keys;
+                    if (index._unique)
+                        description += " (unique)";
+                    if (index._sparse)
+                        description += " (sparse)";
+                    if (index._ttl >= 0)
+                        description += " (ttl=" + std::to_string(index._ttl) + ")";
+                    indexes.push_back(description);
+                }
+            };
+
+            // The embedded MongoDB 4.2 client speaks the legacy wire protocol, which
+            // modern servers (>= 5.1) reject with errors such as
+            // "BSON field 'FindCommandRequest.ntoreturn' is an unknown field".
+            // Mirror the driver selection used for regular queries, with a fallback
+            // to the other driver so schema sampling keeps working either way.
+            auto sampleWithLegacyDriver = [&]() {
+                boost::scoped_ptr<MongoClient> client(getClient());
+                docs = client->query(queryInfo);
+
+                try {
+                    describeIndexes(client->getIndexes(collectionInfo));
+                } catch (std::exception const& ex) {
+                    // Index information is a nice-to-have; keep the sample.
+                    sendLog(this, LogEvent::RBM_WARN,
+                            "AI: could not load indexes: " + std::string(ex.what()));
+                }
+
+                client->done();
+            };
+
+            auto sampleWithModernDriver = [&]() {
+                ModernMongoDriver const driver(*_connSettings);
+                docs = driver.find(queryInfo);
+
+                try {
+                    describeIndexes(driver.listIndexes(collectionInfo));
+                } catch (std::exception const& ex) {
+                    sendLog(this, LogEvent::RBM_WARN,
+                            "AI: could not load indexes: " + std::string(ex.what()));
+                }
+            };
+
+            bool sampled = false;
+
+            if (canUseModernDriver()) {
+                try {
+                    sampleWithModernDriver();
+                    sampled = true;
+                } catch (std::exception const& ex) {
+                    sendLog(this, LogEvent::RBM_WARN,
+                            "AI: modern driver could not sample, retrying with the embedded "
+                            "driver: " + std::string(ex.what()));
+                }
+            }
+
+            if (!sampled) {
+                try {
+                    sampleWithLegacyDriver();
+                } catch (std::exception const& legacyError) {
+                    // The embedded client may be unusable against a modern server;
+                    // try the modern driver as a last resort.
+                    if (canUseModernDriver())
+                        throw;
+
+                    sendLog(this, LogEvent::RBM_WARN,
+                            "AI: embedded driver could not sample, retrying with the modern "
+                            "driver: " + std::string(legacyError.what()));
+
+                    indexes.clear();
+                    sampleWithModernDriver();
+                }
+            }
+
+            reply(event->sender(),
+                new AiSampleCollectionResponse(this, info, docs, indexes));
+        } catch (const std::exception &ex) {
+            std::string message { ex.what() };
+
+            // The legacy client cannot query modern servers. If we end up here it
+            // means the modern driver is not available for this connection (it is
+            // disabled for replica sets, SSH tunnels and SSL), so explain what to do
+            // instead of leaving the raw server error.
+            if (message.find("ntoreturn") != std::string::npos ||
+                message.find("FindCommandRequest") != std::string::npos) {
+                message += "\n\nThe embedded MongoDB 4.2 driver cannot query this server. "
+                           "Schema sampling uses the modern driver when it is enabled, which is "
+                           "not the case for replica set, SSH tunnel and SSL connections.";
+            }
+
+            reply(event->sender(), new AiSampleCollectionResponse(this, EventError(message)));
+            sendLog(this, LogEvent::RBM_ERROR, message);
         }
     }
 

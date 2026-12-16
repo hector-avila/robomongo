@@ -28,6 +28,12 @@ namespace Robomongo
         QTreeWidgetItem* getSelectedTreeItem() const;
         void refreshStorageStats();
 
+    Q_SIGNALS:
+        /**
+         * @brief Emitted when the selected explorer item changes.
+         */
+        void selectionChanged();
+
     protected Q_SLOTS:
         void handle(ConnectingEvent *event);
         void handle(ConnectionEstablishedEvent *event);

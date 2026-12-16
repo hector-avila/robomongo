@@ -178,6 +178,7 @@ namespace Robomongo {
         // Save various information after successful connection
         const ConnectionInfo &info = event->info;
         _version = info._version;
+        _dbVersionStr = info._dbVersionStr;
         _storageEngineType = info._storageEngineType;
         _isConnected = true;
 

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+#
+# Applies the Linux-specific fixes needed to build the legacy robomongo-shell
+# (MongoDB 4.2 fork) against a modern glibc (>= 2.34) and GCC (>= 11).
+#
+# Usage (from the dino-robomongo repository root):
+#     bin/patch-robomongo-shell-v42-linux [path/to/robomongo-shell-v4.2]
+#
+set -euo pipefail
+
+shell_dir="${1:-build/deps/robomongo-shell-v4.2}"
+
+if [[ ! -d "${shell_dir}/src/mongo" ]]; then
+    echo "robomongo-shell v4.2 source not found: ${shell_dir}" >&2
+    echo "Expected a checkout of https://github.com/paralect/robomongo-shell (branch roboshell-v4.2)." >&2
+    exit 1
+fi
+
+python3 - "${shell_dir}" <<'PY'
+import sys
+from pathlib import Path
+
+shell = Path(sys.argv[1]).resolve()
+
+
+def replace_once(path, old, new):
+    source = Path(path)
+    text = source.read_text()
+    if new in text:
+        return
+    if old not in text:
+        raise SystemExit(f"Pattern not found in {path}")
+
+    source.write_text(text.replace(old, new, 1))
+
+
+thread_h = shell / "src/mongo/stdx/thread.h"
+
+# glibc >= 2.34 defines MINSIGSTKSZ as a sysconf() call, which is not a
+# constant expression, so it cannot appear in a constexpr initializer.
+replace_once(
+    thread_h,
+    """    static constexpr std::size_t kStackSize =
+        std::max(kMongoMinSignalStackSize, std::size_t{MINSIGSTKSZ});""",
+    """    // dino-robomongo Linux fix: glibc >= 2.34 defines MINSIGSTKSZ as a
+    // sysconf() call, which is not a constant expression. Use the 64KiB
+    // floor directly (it is >= the x86-64 MINSIGSTKSZ).
+    static constexpr std::size_t kStackSize = kMongoMinSignalStackSize;""",
+)
+
+print(f"robomongo-shell v4.2 Linux patch applied at {shell}")
+PY

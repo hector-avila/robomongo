@@ -160,6 +160,46 @@ namespace Robomongo
         void setImported(bool imported) { _imported = imported; }
         bool imported() const { return _imported; }
 
+        /* ------------------------------------------------------------------ */
+        /* AI assistant (OpenRouter)                                          */
+        /* ------------------------------------------------------------------ */
+
+        void setAiEnabled(bool enabled) { _aiEnabled = enabled; }
+        bool aiEnabled() const { return _aiEnabled; }
+
+        /**
+         * @brief Stores the OpenRouter API key encrypted on disk.
+         */
+        void setAiApiKey(QString const& apiKey);
+
+        /**
+         * @brief Returns the decrypted OpenRouter API key (empty if not set).
+         */
+        QString aiApiKey() const;
+
+        bool hasAiApiKey() const { return !_aiApiKeyEncrypted.isEmpty(); }
+
+        void setAiModel(QString const& model) { _aiModel = model; }
+        QString aiModel() const { return _aiModel; }
+
+        void setAiTemperature(double temperature);
+        double aiTemperature() const { return _aiTemperature; }
+
+        void setAiIncludeSampleValues(bool include) { _aiIncludeSampleValues = include; }
+        bool aiIncludeSampleValues() const { return _aiIncludeSampleValues; }
+
+        void setAiSampleSize(int sampleSize);
+        int aiSampleSize() const { return _aiSampleSize; }
+
+        void setAiStreaming(bool streaming) { _aiStreaming = streaming; }
+        bool aiStreaming() const { return _aiStreaming; }
+
+        void setAiReasoning(bool enabled) { _aiReasoning = enabled; }
+        bool aiReasoning() const { return _aiReasoning; }
+
+        void setAiMaxContextFields(int maxFields);
+        int aiMaxContextFields() const { return _aiMaxContextFields; }
+
         QString anonymousID() const { return _anonymousID; }
 
         void addCacheData(QString const& key, QVariant const& value);
@@ -225,6 +265,17 @@ namespace Robomongo
         QSet<QString> _dbVersionsConnected;
         int _batchSize;
         bool _checkForUpdates = true;
+
+        // AI assistant (OpenRouter)
+        bool _aiEnabled = false;
+        QString _aiApiKeyEncrypted;
+        QString _aiModel;
+        double _aiTemperature = 0.2;
+        bool _aiIncludeSampleValues = false;
+        int _aiSampleSize = 25;
+        int _aiMaxContextFields = 80;
+        bool _aiStreaming = true;
+        bool _aiReasoning = true;
         QString _currentStyle;
         QString _textFontFamily;
         int _textFontPointSize;

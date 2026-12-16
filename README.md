@@ -7,7 +7,6 @@ The main goal of this fork is compatibility without turning the app into a heavy
 ## What Changed
 
 - Rebranded the app as **dino-robomongo 2.0.0**.
-- Replaced the old promotional welcome screen with a project revival screen.
 - Added a native macOS ARM64 build path.
 - Rebuilt the embedded Robo Mongo shell/client 4.2 for current macOS ARM machines.
 - Added a modern `mongocxx` driver path for compatibility probing and modern-server operations.
@@ -16,7 +15,8 @@ The main goal of this fork is compatibility without turning the app into a heavy
 - Added database, collection, and index size refresh in the explorer.
 - Added result export from query output to JSON, JSON Lines, and CSV.
 - Added export scope controls, including visible results, a custom export limit, and all query results.
-- Added a new splash screen and refreshed app icons.
+- Refreshed the application icons.
+- Removed the startup promotion/revival tab: the work area now starts empty.
 
 ## Dual Driver Compatibility
 
@@ -77,13 +77,49 @@ Supported scopes:
 
 The export path is separated from the visible result page, so exporting a larger set does not change the currently displayed page.
 
-### Revival UI
+### AI Assistant (OpenRouter)
 
-The previous promotional startup tab was removed. The new first screen explains the dino-robomongo revival and the driver compatibility direction.
+The app can analyze the selected collection and help write queries and
+aggregations, using an OpenRouter API key that you provide.
+
+- **Dock panel**: right side, toggled by the robot-face button on the right edge
+  of the window (below the toolbar) or `View -> AI Assistant` (`Ctrl+Alt+A`). It reads the
+  database/collection selected in the explorer.
+- **Same driver path as queries**: schema sampling uses the modern `mongocxx`
+  driver when it is enabled for the connection, and falls back to the embedded
+  MongoDB 4.2 client (and vice versa), so it works with both legacy and modern
+  servers.
+- **Privacy by design**: only field names, observed BSON types, presence
+  percentages and existing indexes are sent. Truncated sample values are opt-in.
+  `Preview context` shows the exact payload before anything leaves the machine.
+- **Actions**:
+  - `Analyze collection` — describes the data, points at filter candidates and
+    existing indexes, and suggests example queries.
+  - free-form requests in the input box — generates queries/aggregations.
+  - `Apply to editor` — puts the generated code in the active query tab (or a new
+    one) without executing it.
+  - `Explain query` — explains the query of the active tab, its index usage and
+    any correctness problem.
+  - `Explain error` — diagnoses the last error of the active tab.
+  - `Preview` — shows the exact prompt payload; `Copy` — clipboard.
+- **Reasoning**: when the model exposes it, each answer shows a collapsed
+  `Reasoning` row that can be expanded.
+- **Saved conversations**: `Save...`/`Load...` store and restore a conversation
+  per database/collection (not per server), so the same conversation can be
+  reused across environments with the same collection names.
+- **Streaming**: answers are rendered as they are generated (can be turned off
+  in the preferences).
+- **Configuration**: stored in `robo3t.json`; the API key is encrypted with the
+  same mechanism used for stored connection passwords. `Settings...` in the dock
+  opens the AI section without going through the main menu.
+
+The assistant is disabled by default and the dock stays hidden until you enable
+it.
 
 ### Splash and Icons
 
-The app now uses dino-robomongo branding for the splash screen and application icons.
+The app uses dino-robomongo branding for the application icons. There is no
+startup splash screen: the window opens directly.
 
 ## Build Status
 
@@ -95,11 +131,11 @@ The verified development target is currently:
 - embedded MongoDB shell/client 4.2
 - modern `mongocxx`/`bsoncxx` libraries available locally
 
-The project has been built and launched successfully on Apple Silicon and Windows x64.
+The project has been built and launched successfully on Apple Silicon, Windows x64 and Linux x86-64 (Ubuntu 24.04, Qt 5.15).
 
-Linux builds are still a planned target. The codebase keeps cross-platform support in mind, but each platform needs its own dependency build and packaging work.
+See [docs/LinuxBuild.md](docs/LinuxBuild.md) for the Linux dependency and build recipe.
 
-Qt WebEngine was removed from the revived welcome/dashboard path. That makes Windows packaging simpler because the app no longer needs Chromium helper processes or WebEngine runtime DLLs just to render the startup tab.
+Qt WebEngine is not used at all: the startup dashboard tab was removed, so the app never needs Chromium helper processes or WebEngine runtime DLLs to render a landing page.
 
 ## Windows x64 Build and Release Notes
 

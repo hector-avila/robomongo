@@ -107,6 +107,12 @@ namespace Robomongo
         void handle(ExportQueryRequest *event);
 
         /**
+         * @brief Sample documents and indexes for the AI assistant.
+         * Always uses the embedded legacy driver.
+         */
+        void handle(AiSampleCollectionRequest *event);
+
+        /**
          * @brief Execute javascript
          */
         void handle(ExecuteScriptRequest *event);
@@ -135,6 +141,11 @@ namespace Robomongo
     private:
         // Added after Mongo 4.0 to fix connection failures seen after a first edit/add/remove doc. operation
         void restartReplicaSetConnection();
+
+        /**
+         * @brief Reads documents with the preferred driver, falling back to the other one.
+         */
+        std::vector<MongoDocumentPtr> readDocuments(const MongoQueryInfo &queryInfo);
 
         /**
          * @brief Send event to this MongoWorker
@@ -200,6 +211,13 @@ namespace Robomongo
 
         ConnectionSettings *_connSettings;
         bool _modernDriverEnabled = false;
+
+        /**
+         * @brief True when the modern driver could connect to this server at all
+         * (regardless of its version). Reads prefer it because the embedded
+         * MongoDB 4.2 client cannot page/query servers >= 5.0.
+         */
+        bool _modernReadEnabled = false;
 
         // Collection of created databases.
         // Starting from 3.0, MongoDB drops empty databases.

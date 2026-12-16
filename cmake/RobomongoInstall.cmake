@@ -151,11 +151,45 @@ if(SYSTEM_LINUX)
     install_qt_plugins(
         QXcbIntegrationPlugin)
         
+    # dino-robomongo Linux fix: do not hardcode the libstdc++ minor version
+    # (e.g. 6.0.28); resolve the real file behind libstdc++.so.6 instead.
+    get_filename_component(LIBSTDCXX_REALPATH
+        "/usr/lib/x86_64-linux-gnu/libstdc++.so.6" REALPATH)
     install(
         FILES
             "/usr/lib/x86_64-linux-gnu/libstdc++.so.6"
-            "/usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.28"              
+            "${LIBSTDCXX_REALPATH}"
         DESTINATION ${lib_dir})
+
+    # dino-robomongo: bundle the modern MongoDB C++ driver (mongocxx/bsoncxx)
+    # and the C driver libraries it depends on next to the application.
+    # Each library is installed under its SONAME, which is what the binary
+    # records as NEEDED entry (e.g. libmongocxx.so._noabi, libmongoc-1.0.so.0).
+    find_program(OBJDUMP_EXECUTABLE NAMES objdump)
+    foreach(_driver_lib mongocxx bsoncxx mongoc-1.0 bson-1.0 mongocrypt)
+        find_library(_driver_lib_path NAMES ${_driver_lib}
+            HINTS ${MONGOCXX_LIBRARY_DIRS} ${MONGOC_LEGACY_LIBRARY_DIRS})
+        if(NOT _driver_lib_path)
+            message(WARNING "Could not bundle MongoDB driver library: ${_driver_lib}")
+            continue()
+        endif()
+        get_filename_component(_driver_lib_real "${_driver_lib_path}" REALPATH)
+        set(_driver_lib_soname "")
+        if(OBJDUMP_EXECUTABLE)
+            execute_process(
+                COMMAND ${OBJDUMP_EXECUTABLE} -p "${_driver_lib_real}"
+                OUTPUT_VARIABLE _driver_lib_objdump
+                ERROR_QUIET)
+            string(REGEX MATCH "SONAME +([^ \n\r]+)" _ "${_driver_lib_objdump}")
+            set(_driver_lib_soname "${CMAKE_MATCH_1}")
+        endif()
+        if(NOT _driver_lib_soname)
+            get_filename_component(_driver_lib_soname "${_driver_lib_real}" NAME)
+        endif()
+        install(FILES "${_driver_lib_real}" DESTINATION ${lib_dir}
+            RENAME "${_driver_lib_soname}")
+        unset(_driver_lib_path CACHE)
+    endforeach()
 elseif(SYSTEM_MACOSX)
     # Install icon
     install(

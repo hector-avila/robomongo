@@ -189,6 +189,55 @@ namespace Robomongo
         return _cacheData.value(key);
     }
 
+    void SettingsManager::setAiApiKey(QString const& apiKey)
+    {
+        QString const trimmed = apiKey.trimmed();
+        _aiApiKeyEncrypted = trimmed.isEmpty()
+            ? QString()
+            : QString::fromStdString(RoboCrypt::encrypt(QtUtils::toStdString(trimmed)));
+    }
+
+    QString SettingsManager::aiApiKey() const
+    {
+        if (_aiApiKeyEncrypted.isEmpty())
+            return QString();
+
+        try {
+            return QString::fromStdString(
+                RoboCrypt::decrypt(QtUtils::toStdString(_aiApiKeyEncrypted)));
+        }
+        catch (...) {
+            return QString();
+        }
+    }
+
+    void SettingsManager::setAiTemperature(double temperature)
+    {
+        if (temperature < 0.0)
+            temperature = 0.0;
+        if (temperature > 2.0)
+            temperature = 2.0;
+        _aiTemperature = temperature;
+    }
+
+    void SettingsManager::setAiSampleSize(int sampleSize)
+    {
+        if (sampleSize < 1)
+            sampleSize = 1;
+        if (sampleSize > 200)
+            sampleSize = 200;
+        _aiSampleSize = sampleSize;
+    }
+
+    void SettingsManager::setAiMaxContextFields(int maxFields)
+    {
+        if (maxFields < 10)
+            maxFields = 10;
+        if (maxFields > 500)
+            maxFields = 500;
+        _aiMaxContextFields = maxFields;
+    }
+
     /**
      * Load settings from the map. Existings settings will be overwritten.
      */
@@ -316,6 +365,23 @@ namespace Robomongo
 
         _cacheData = map.value("cacheData").toMap();
 
+        // AI assistant settings
+        _aiEnabled = map.value("aiEnabled").toBool();
+        _aiApiKeyEncrypted = map.value("aiApiKeyEncrypted").toString();
+        _aiModel = map.value("aiModel").toString();
+        if (map.contains("aiTemperature"))
+            setAiTemperature(map.value("aiTemperature").toDouble());
+        _aiIncludeSampleValues = map.value("aiIncludeSampleValues").toBool();
+        if (map.contains("aiSampleSize"))
+            setAiSampleSize(map.value("aiSampleSize").toInt());
+        if (map.contains("aiMaxContextFields"))
+            setAiMaxContextFields(map.value("aiMaxContextFields").toInt());
+        if (map.contains("aiStreaming"))
+            _aiStreaming = map.value("aiStreaming").toBool();
+        if (map.contains("aiReasoning"))
+            _aiReasoning = map.value("aiReasoning").toBool();
+
+
         // Load connection settings from previous versions of Robomongo
         importFromOldVersion();
     }
@@ -392,6 +458,17 @@ namespace Robomongo
         map.insert("programExitedNormally", _programExitedNormally);
         map.insert("disableHttpsFeatures", _disableHttpsFeatures);
         map.insert("debugMode", _debugMode);
+
+        // AI assistant settings. The API key is stored encrypted.
+        map.insert("aiEnabled", _aiEnabled);
+        map.insert("aiApiKeyEncrypted", _aiApiKeyEncrypted);
+        map.insert("aiModel", _aiModel);
+        map.insert("aiTemperature", _aiTemperature);
+        map.insert("aiIncludeSampleValues", _aiIncludeSampleValues);
+        map.insert("aiSampleSize", _aiSampleSize);
+        map.insert("aiMaxContextFields", _aiMaxContextFields);
+        map.insert("aiStreaming", _aiStreaming);
+        map.insert("aiReasoning", _aiReasoning);
         
         return map;
     }

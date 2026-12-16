@@ -123,6 +123,25 @@ namespace Robomongo
         }
     }
 
+    void QueryWidget::setScriptText(const QString &text)
+    {
+        _scriptWidget->setText(text);
+        _scriptWidget->setScriptFocus();
+    }
+
+    QString QueryWidget::scriptText() const
+    {
+        return _scriptWidget->text();
+    }
+
+    QString QueryWidget::lastErrorMessage() const
+    {
+        if (!_currentResult.error())
+            return QString();
+
+        return QString::fromStdString(_currentResult.errorMessage());
+    }
+
     void QueryWidget::execute()
     {
         QString query = _scriptWidget->selectedText();

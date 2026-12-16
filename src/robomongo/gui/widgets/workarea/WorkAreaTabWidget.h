@@ -6,7 +6,6 @@ namespace Robomongo
 {
     class QueryWidget;
     class OpeningShellEvent;
-    class WelcomeTab;
 
     /**
      * @brief WorkArea tab widget. Each tab represents MongoDB shell.
@@ -28,8 +27,6 @@ namespace Robomongo
 
         QueryWidget *currentQueryWidget();
         QueryWidget *queryWidget(int index);
-        WelcomeTab *getWelcomeTab();
-        void openWelcomeTab();
 
     public Q_SLOTS:
         void handle(OpeningShellEvent *event);
@@ -53,6 +50,5 @@ namespace Robomongo
         void resizeEvent(QResizeEvent* event) override;
 
     private:
-        WelcomeTab* _welcomeTab;
     };
 }

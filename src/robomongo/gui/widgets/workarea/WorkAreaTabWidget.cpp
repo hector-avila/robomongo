@@ -10,7 +10,6 @@
 
 #include "robomongo/gui/widgets/workarea/WorkAreaTabBar.h"
 #include "robomongo/gui/widgets/workarea/QueryWidget.h"
-#include "robomongo/gui/widgets/workarea/WelcomeTab.h"
 #include "robomongo/gui/GuiRegistry.h"
 
 namespace Robomongo
@@ -21,8 +20,7 @@ namespace Robomongo
      * @param workAreaWidget: WorkAreaWidget this tab belongs to.
      */
     WorkAreaTabWidget::WorkAreaTabWidget(QWidget *parent) :
-        QTabWidget(parent),
-        _welcomeTab(nullptr)
+        QTabWidget(parent)
     {
         auto tab = new WorkAreaTabBar(this);
         // This line (setTabBar()) should go before setTabsClosable(true)
@@ -66,18 +64,6 @@ namespace Robomongo
         VERIFY(connect(tab, SIGNAL(closeOtherTabsRequested(int)), SLOT(ui_closeOtherTabsRequested(int))));
         VERIFY(connect(tab, SIGNAL(closeTabsToTheRightRequested(int)), SLOT(ui_closeTabsToTheRightRequested(int))));
 
-        auto scrollArea = new QScrollArea;
-        _welcomeTab = new WelcomeTab(scrollArea);
-        scrollArea->setWidget(_welcomeTab);
-        scrollArea->setBackgroundRole(QPalette::Base);
-        scrollArea->setWidgetResizable(true);
-        scrollArea->setFrameShape(QFrame::NoFrame);
-
-#ifdef __APPLE__
-        addTab(scrollArea, QIcon(), "Revival");
-#else
-        addTab(scrollArea, GuiRegistry::instance().welcomeTabIcon(), "Revival");
-#endif
     }
 
     void WorkAreaTabWidget::closeTab(int index)
@@ -129,28 +115,6 @@ namespace Robomongo
     QueryWidget *WorkAreaTabWidget::queryWidget(int index)
     {
         return qobject_cast<QueryWidget*>(widget(index));
-    }
-
-    WelcomeTab* WorkAreaTabWidget::getWelcomeTab()
-    {
-        return _welcomeTab;
-    }
-
-    void WorkAreaTabWidget::openWelcomeTab()
-    {
-        auto scrollArea = qobject_cast<QScrollArea*>(_welcomeTab ? _welcomeTab->getParent() : nullptr);
-        if (!scrollArea)
-            return;
-
-        if (indexOf(scrollArea) == -1) {
-#ifdef __APPLE__
-            insertTab(0, scrollArea, QIcon(), "Revival");
-#else
-            insertTab(0, scrollArea, GuiRegistry::instance().welcomeTabIcon(), "Revival");
-#endif
-        }
-
-        setCurrentIndex(indexOf(scrollArea));
     }
 
     /**

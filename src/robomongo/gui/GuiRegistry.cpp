@@ -414,12 +414,6 @@ namespace Robomongo
         return mainWindowIc;
     }
 
-    const QIcon& GuiRegistry::welcomeTabIcon() const
-    {
-        static const QIcon icon(":/robomongo/icons/welcome_tab_icon.png");
-        return icon;
-    }
-
     const QFont &GuiRegistry::font() const
     {
         QString family = AppRegistry::instance().settingsManager()->textFontFamily();

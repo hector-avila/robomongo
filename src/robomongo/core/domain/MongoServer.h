@@ -88,6 +88,11 @@ namespace Robomongo
         void removeDocuments(mongo::Query query, const MongoNamespace &ns, RemoveDocumentCount removeCount, 
                              int index = 0);
         float version() const{ return _version; }
+
+        /**
+         * @brief Full server version string reported at connect time, e.g. "7.0.5".
+         */
+        const std::string& dbVersionStr() const { return _dbVersionStr; }
         const std::string& getStorageEngineType() const { return _storageEngineType; }
 
         /**
@@ -130,6 +135,7 @@ namespace Robomongo
         App *_app;
 
         float _version;
+        std::string _dbVersionStr;
         std::string _storageEngineType;
         ConnectionType _connectionType;
         bool _isConnected;

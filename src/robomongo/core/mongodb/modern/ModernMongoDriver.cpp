@@ -178,6 +178,12 @@ namespace Robomongo
 
     std::vector<MongoDocumentPtr> ModernMongoDriver::find(const MongoQueryInfo &queryInfo) const
     {
+        // -1 means "we do not need to load any documents" (see
+        // OutputItemContentWidget::refresh). Match the legacy client's behaviour
+        // instead of dumping the whole collection.
+        if (queryInfo._limit == -1)
+            return {};
+
         mongocxx::client client { mongocxx::uri(_uri) };
         mongocxx::options::find options;
 

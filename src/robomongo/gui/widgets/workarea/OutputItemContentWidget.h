@@ -41,6 +41,7 @@ namespace Robomongo
                                 QWidget *parent);
         int _initialSkip;
         int _initialLimit;
+        int _currentSkip = 0;
         void updateWithInfo(const MongoQueryInfo &inf, const std::vector<MongoDocumentPtr> &documents);
         void updateWithInfo(const AggrInfo &aggrInfo, const std::vector<MongoDocumentPtr> &documents);
         void update(const std::vector<MongoDocumentPtr> &documents, int skip, int batchSize);
@@ -79,6 +80,11 @@ namespace Robomongo
 
     private:
         void setup(double secs, bool multipleResults, bool tabbedResults, bool firstItem, bool lastItem);
+
+        /**
+         * @brief Enables/disables the paging arrows according to the current page.
+         */
+        void updatePagingButtons();
         FindFrame *configureLogText();
         BsonTreeModel *configureModel();
         int visibleDocumentCount() const;

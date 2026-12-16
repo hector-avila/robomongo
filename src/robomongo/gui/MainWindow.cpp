@@ -10,6 +10,7 @@
 #include <QToolBar>
 #include <QToolTip>
 #include <QDockWidget>
+#include <QToolBar>
 #include <QDesktopWidget>
 #include <QTimer>
 #include <QPushButton>
@@ -35,13 +36,13 @@
 #include "robomongo/core/utils/Logger.h"
 
 #include "robomongo/gui/widgets/LogWidget.h"
+#include "robomongo/gui/widgets/ai/AiAssistantWidget.h"
 #include "robomongo/gui/widgets/explorer/ExplorerWidget.h"
 #include "robomongo/gui/widgets/explorer/ExplorerCollectionTreeItem.h"
 #include "robomongo/gui/widgets/explorer/ExplorerTreeWidget.h"
 #include "robomongo/gui/widgets/workarea/WorkAreaTabWidget.h"
 #include "robomongo/gui/widgets/workarea/QueryWidget.h"
 #include "robomongo/gui/widgets/workarea/QueryWidget.h"
-#include "robomongo/gui/widgets/workarea/WelcomeTab.h"
 #include "robomongo/gui/dialogs/ConnectionsDialog.h"
 #include "robomongo/gui/dialogs/AboutDialog.h"
 #include "robomongo/gui/dialogs/PreferencesDialog.h"
@@ -125,7 +126,7 @@ namespace Robomongo
 
     MainWindow::MainWindow()
         : BaseClass(),
-        _logDock(nullptr), _workArea(nullptr), _explorer(nullptr), _app(AppRegistry::instance().app()), 
+        _logDock(nullptr), _aiDock(nullptr), _aiAssistant(nullptr), _workArea(nullptr), _explorer(nullptr), _app(AppRegistry::instance().app()), 
         _connectionsMenu(nullptr), _connectButton(nullptr), _viewMenu(nullptr), _toolbarsMenu(nullptr), 
         _connectAction(nullptr), _openAction(nullptr), _saveAction(nullptr), _saveAsAction(nullptr),
         _refreshDatabaseSizesAction(nullptr),
@@ -620,7 +621,9 @@ namespace Robomongo
         setWindowTitle("dino-robomongo - " + QString(PROJECT_VERSION));
         setWindowIcon(GuiRegistry::instance().mainWindowIcon());
 
-        QTimer::singleShot(0, this, SLOT(manageConnections()));       
+        // Give the window manager a moment to apply the maximized state before
+        // the modal connections dialog opens over it.
+        QTimer::singleShot(250, this, SLOT(manageConnections()));       
         updateMenus();
         _updateMenusAtStart = false;
 
@@ -640,6 +643,7 @@ namespace Robomongo
                this, SLOT(on_networkReply(QNetworkReply*))));
 
         setUnifiedTitleAndToolBarOnMac(false); // https://bugreports.qt.io/browse/QTBUG-68946
+
     }
 
     void MainWindow::createStylesMenu()
@@ -690,6 +694,7 @@ namespace Robomongo
             .arg(buttonPressedColor.name()));
 
         statusBar()->insertWidget(0, log);
+
         statusBar()->setStyleSheet("QStatusBar::item { border: 0px solid black };");
     }
 
@@ -710,14 +715,12 @@ namespace Robomongo
     void MainWindow::restoreWindowSettings()
     {
         QSettings settings("3T", "Robomongo");
-        // Restore settings if registery key exists, otherwise resize as app started for the first time.
-        if (settings.contains("MainWindow/geometry"))
-        {
+
+        // Always start maximized. The saved geometry is still restored first so
+        // that un-maximizing (or minimizing and restoring) returns to a sane size.
+        if (settings.contains("MainWindow/geometry")) {
             restoreGeometry(settings.value("MainWindow/geometry").toByteArray());
-        }
-        else
-        {
-            // Resize main window. We are trying to keep it "almost" maximized.
+        } else {
             QRect screenGeometry = QApplication::desktop()->availableGeometry();
             int horizontalMargin = static_cast<int>(screenGeometry.width() * 0.1);
             int verticalMargin = static_cast<int>(screenGeometry.height() * 0.1);
@@ -725,7 +728,6 @@ namespace Robomongo
             int _height = screenGeometry.height() - verticalMargin;
             resize(QSize(_width, _height));
 
-            // Center main window
             int x = (screenGeometry.width() - width()) / 2;
             int y = (screenGeometry.height() - height()) / 2;
             move(x, y);
@@ -825,11 +827,6 @@ namespace Robomongo
         _connectionsMenu->addAction(connectAction);
     }
 
-    WelcomeTab* MainWindow::getWelcomeTab()
-    {
-        return _workArea->getWelcomeTab();
-    }
-
     void MainWindow::showQueryWidgetProgressBar() const
     {
         if (QueryWidget *widget = _workArea->currentQueryWidget())
@@ -844,6 +841,12 @@ namespace Robomongo
     
     void MainWindow::manageConnections()
     {
+        // The startup dialog opens modally over the main window; make sure the
+        // window behind it is already maximized. Qt re-applies the restored
+        // geometry on the first show, so maximizing earlier is not enough.
+        if (!isMaximized())
+            showMaximized();
+
     #if defined(Q_OS_WIN)
         _trayIcon->hide(); // hide the tray icon so the main window can't be hidden behind the connections dialog
     #endif
@@ -856,6 +859,13 @@ namespace Robomongo
         // save settings and update connection menu
         AppRegistry::instance().settingsManager()->save();
         updateConnectionsMenu();
+
+        // The startup connections dialog is modal and cancels a pending
+        // showMaximized() request, so maximize once it has been dismissed.
+        if (!_startupMaximizeApplied) {
+            _startupMaximizeApplied = true;
+            showMaximized();
+        }
 
         if (result == QDialog::Accepted) {
             ConnectionSettings *selected = dialog.selectedConnection();
@@ -1033,14 +1043,15 @@ namespace Robomongo
     void MainWindow::openPreferences()
     {
         PreferencesDialog dlg(this);
-        dlg.exec();
+        int const result = dlg.exec();
+
+        if (_aiAssistant)
+            _aiAssistant->reloadSettings();
+
+        if (_aiDock && (result == QDialog::Accepted))
+            _aiDock->setVisible(AppRegistry::instance().settingsManager()->aiEnabled());
     }
 
-
-    void MainWindow::openWelcomeTab()
-    {
-        _workArea->openWelcomeTab();
-    }
 
     void MainWindow::setDefaultUuidEncoding()
     {
@@ -1276,6 +1287,68 @@ namespace Robomongo
 
         addDockWidget(Qt::LeftDockWidgetArea, explorerDock);
 
+        // AI assistant dock: right side, toggled by a vertical button that sits
+        // on the right edge, right below the main toolbar.
+        _aiAssistant = new AiAssistantWidget(this);
+        _aiDock = new QDockWidget(tr("AI Assistant"));
+        _aiDock->setObjectName(QStringLiteral("aiAssistantDock"));
+        _aiDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+        _aiDock->setWidget(_aiAssistant);
+        _aiDock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);
+        _aiDock->setMinimumWidth(340);
+
+        QAction *aiAction = _aiDock->toggleViewAction();
+        aiAction->setText(QString("&AI Assistant"));
+        aiAction->setShortcut(QKeySequence(Qt::CTRL + Qt::ALT + Qt::Key_A));
+        aiAction->setStatusTip(QString("Show/hide the AI Assistant panel."));
+        _viewMenu->addAction(aiAction);
+
+        addDockWidget(Qt::RightDockWidgetArea, _aiDock);
+
+        // Vertical toggle on the right edge, below the toolbar. Qt does not rotate
+        // button text, so the label is stacked one character per line.
+        auto *aiBar = new QToolBar(tr("AI Assistant"), this);
+        aiBar->setObjectName(QStringLiteral("aiAssistantBar"));
+        aiBar->setMovable(false);
+        aiBar->setFloatable(false);
+        aiBar->setAllowedAreas(Qt::RightToolBarArea);
+
+        auto *aiToggle = new QToolButton(aiBar);
+        aiToggle->setObjectName(QStringLiteral("aiAssistantToggle"));
+        aiToggle->setToolTip(tr("Show/hide the AI Assistant panel"));
+
+        // Material Symbols "smart_toy" robot face, rasterized at 1x/2x/4x.
+        QIcon aiIcon;
+        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_24.png"), QSize(24, 24));
+        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_48.png"), QSize(48, 48));
+        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_96.png"), QSize(96, 96));
+        aiToggle->setIcon(aiIcon);
+        aiToggle->setIconSize(QSize(24, 24));
+        aiToggle->setToolButtonStyle(Qt::ToolButtonIconOnly);
+
+        aiToggle->setCheckable(true);
+        aiToggle->setChecked(_aiDock->isVisible());
+        aiToggle->setFocusPolicy(Qt::NoFocus);
+        aiToggle->setStyleSheet(QStringLiteral(
+            "QToolButton { padding: 2px; border-radius: 3px; }"
+            "QToolButton:checked { background: palette(midlight); }"));
+
+        aiBar->addWidget(aiToggle);
+        addToolBar(Qt::RightToolBarArea, aiBar);
+
+        VERIFY(connect(aiToggle, &QToolButton::toggled, this, [this](bool visible) {
+            if (!_aiDock)
+                return;
+
+            _aiDock->setVisible(visible);
+            if (visible)
+                _aiDock->raise();
+        }));
+
+        VERIFY(connect(aiAction, &QAction::toggled, aiToggle, &QToolButton::setChecked));
+
+        _aiDock->setVisible(AppRegistry::instance().settingsManager()->aiEnabled());
+
         LogWidget *log = new LogWidget(this);        
         VERIFY(connect(&Logger::instance(), SIGNAL(printed(const QString&, mongo::logger::LogSeverity)), 
             log, SLOT(addMessage(const QString&, mongo::logger::LogSeverity))));
@@ -1305,9 +1378,7 @@ namespace Robomongo
         if (_updateMenusAtStart)
             isEnable = false;
         else {
-            if (getWelcomeTab() && getWelcomeTab()->isVisible())
-                isEnable = false;
-            else if (_workArea->count() == 0)
+            if (_workArea->count() == 0)
                 isEnable = false;
             else
                 isEnable = true;
