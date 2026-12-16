@@ -6,7 +6,7 @@ endif()
 
 # Show configuration summary and build tip
 message("")
-message(" ___________[ dino-robomongo configuration summary ]_____________")
+message(" ___________[ robomongo configuration summary ]_____________")
 message("| ")
 message("|-- Dependencies:")
 message("| ")

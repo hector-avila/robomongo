@@ -410,7 +410,7 @@ namespace Robomongo
 
     const QIcon &GuiRegistry::mainWindowIcon() const
     {
-        static const QIcon mainWindowIc = QIcon(":/robomongo/icons/logo-256x256.png");
+        static const QIcon mainWindowIc = QIcon(":/robomongo/icons/robomongo_icon.png");
         return mainWindowIc;
     }
 

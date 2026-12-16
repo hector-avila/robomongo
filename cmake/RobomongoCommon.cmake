@@ -1,3 +1,3 @@
 
-set(ROBOMONGO_DISPLAY_NAME "dino-robomongo")
-set(ROBOMONGO_DISPLAY_FULL_NAME "dino-robomongo ${PROJECT_VERSION}")
+set(ROBOMONGO_DISPLAY_NAME "robomongo")
+set(ROBOMONGO_DISPLAY_FULL_NAME "robomongo ${PROJECT_VERSION}")

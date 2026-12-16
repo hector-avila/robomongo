@@ -1,0 +1,98 @@
+# Continuous integration
+
+Three workflows build distributable binaries and upload them as artifacts. On a
+tag push (`v*`) the Linux bundle is also attached to the GitHub Release.
+
+| Workflow | Runner | Trigger | Status |
+| --- | --- | --- | --- |
+| `.github/workflows/build-linux.yml` | `ubuntu-24.04` | push, PR, tag, manual | verified recipe |
+| `.github/workflows/build-macos.yml` | `macos-14` (arm64) | manual only | experimental |
+| `.github/workflows/build-windows.yml` | `windows-2022` | manual only | experimental |
+
+## Linux (the reference build)
+
+The build is exactly the one documented in [LinuxBuild.md](LinuxBuild.md):
+
+1. **System packages** — `build-essential`, `cmake`, `qtbase5-dev`,
+   `libssl-dev`, `libcurl4-openssl-dev`, `libmongoc-dev`.
+2. **Native dependencies** (`bin/ci/build-deps-linux.sh`) — compiles
+   **OpenSSL 1.1.1w** and **mongo-cxx-driver 3.10** from source, because Ubuntu
+   ships OpenSSL 3 and does not package `mongocxx`.
+3. **Legacy shell** (`bin/ci/build-shell-linux.sh`) — clones
+   `paralect/robomongo-shell` (`roboshell-v4.2`), tags it `r4.2.0`
+   (`cmake/FindMongoDB.cmake` runs `git describe --tags`), applies
+   `bin/patch-robomongo-shell-v42-linux` and builds inside an **ubuntu:18.04**
+   container (needs GCC 8 + Python 3.6). Afterwards the object debug info is
+   stripped: **5.3 GB → 1.4 GB**, which makes the tree cacheable.
+4. **Application** — `cmake` + `cmake --install` on the runner.
+5. **Packaging** (`bin/ci/package-linux.sh`) — strips the installed binary
+   (**975 MB → 46 MB**), tars the install tree (≈ 45 MB) and writes a
+   `.sha256`.
+
+### Artifacts
+
+```
+robomongo-<version>-linux-x86_64.tar.gz
+robomongo-<version>-linux-x86_64.tar.gz.sha256
+```
+
+The tarball contains `bin/robomongo` plus every runtime library it needs
+(Qt 5, OpenSSL 1.1.1, `libmongocxx`/`libbsoncxx`/`libmongoc`/`libbson`,
+`libstdc++`), so it runs without `LD_LIBRARY_PATH`:
+
+```bash
+tar xzf robomongo-2.1.0-linux-x86_64.tar.gz -C robomongo
+./robomongo/bin/robomongo
+```
+
+### Caching
+
+| Cache | Path | Key | Restored size |
+| --- | --- | --- | --- |
+| OpenSSL + mongocxx | `build/ci-deps` | `deps-linux-openssl-1.1.1w-mongocxx-v3.10` | ~30 MB |
+| Legacy shell | `build/deps/robomongo-shell-v4.2` | `shell-linux-v4.2-<hash of the patch script>` | ~1.4 GB |
+
+Expected durations on a stock 4-core runner: ~2 min with both caches warm,
+~10 min with only the shell cache, and 50–70 min from scratch (the shell build
+dominates).
+
+**Invalidating the shell cache:** edit `bin/patch-robomongo-shell-v42-linux`
+(the key hashes it) or change `SHELL_BRANCH`; alternatively bump the key in the
+workflow.
+
+## macOS (experimental)
+
+Uses Homebrew for Qt 5, OpenSSL 1.1 and `mongo-cxx-driver`, then builds the shell
+with `scons` and `bin/patch-robomongo-shell-v42-macos-arm64`. The formula names
+and the shell build on arm64 have not been validated in CI yet; run it manually
+from the Actions tab and adjust. It is not triggered on push so it does not
+produce noise.
+
+## Windows (experimental)
+
+Links against the prebuilt MongoDB shell objects in
+`cmake/mongodb/windows-release.objects`, which were produced with MSVC 2017 and
+Qt 5.12.8. The workflow installs Qt with `install-qt-action`, OpenSSL and
+mongocxx with `vcpkg`, and expects a shell checkout passed through the
+`shell_dir` input (the workflow warns and skips the build otherwise). Treat it as
+a starting point: the MSVC runtime must match the shell objects.
+
+## Running the same steps locally
+
+```bash
+# 1. native dependencies (OpenSSL 1.1.1 + mongocxx) into build/ci-deps
+bin/ci/build-deps-linux.sh
+
+# 2. legacy shell (docker required, runs in ubuntu:18.04)
+bin/ci/build-shell-linux.sh
+
+# 3. app
+export PKG_CONFIG_PATH="$PWD/build/ci-deps/install/lib/pkgconfig"
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$PWD/build/deps/robomongo-shell-v4.2;$PWD/build/ci-deps/openssl"
+cmake --build build/release -j"$(nproc)"
+cmake --install build/release
+
+# 4. tarball
+bin/ci/package-linux.sh build/release/install build/package
+```

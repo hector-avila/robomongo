@@ -227,9 +227,9 @@ namespace Robomongo
     void ModernMongoDriver::createDatabase(const std::string &databaseName) const
     {
         mongocxx::client client { mongocxx::uri(_uri) };
-        client[databaseName]["__dino_robomongo_init"].insert_one(
-            bsoncxx::from_json("{\"createdBy\":\"dino-robomongo\"}").view());
-        client[databaseName]["__dino_robomongo_init"].drop();
+        client[databaseName]["__robomongo_init"].insert_one(
+            bsoncxx::from_json("{\"createdBy\":\"robomongo\"}").view());
+        client[databaseName]["__robomongo_init"].drop();
     }
 
     void ModernMongoDriver::dropDatabase(const std::string &databaseName) const

@@ -54,7 +54,7 @@ namespace Robomongo
             _networkManager(new QNetworkAccessManager(this)),
             _reply(nullptr),
             _model(DefaultModel),
-            _appTitle(QStringLiteral("dino-robomongo"))
+            _appTitle(QStringLiteral("robomongo"))
         {
         }
 

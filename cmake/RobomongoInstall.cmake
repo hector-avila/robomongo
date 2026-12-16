@@ -24,7 +24,7 @@ if(SYSTEM_LINUX)
     set(qt_conf_dir         ${bin_dir})
     set(qt_conf_plugins     "../lib")
 elseif(SYSTEM_MACOSX)
-    set(bundle_name         "dino-robomongo.app")
+    set(bundle_name         "robomongo.app")
     set(contents_path       ${bundle_name}/Contents)
 
     set(bin_dir             ${contents_path}/MacOS)
@@ -130,7 +130,7 @@ install(
     FILES
         ${CMAKE_SOURCE_DIR}/LICENSE
         ${CMAKE_SOURCE_DIR}/COPYRIGHT
-        ${CMAKE_SOURCE_DIR}/CHANGELOG
+        ${CMAKE_SOURCE_DIR}/CHANGELOG.md
         ${CMAKE_SOURCE_DIR}/DESCRIPTION
     DESTINATION ${license_dir})
 
@@ -151,7 +151,7 @@ if(SYSTEM_LINUX)
     install_qt_plugins(
         QXcbIntegrationPlugin)
         
-    # dino-robomongo Linux fix: do not hardcode the libstdc++ minor version
+    # robomongo Linux fix: do not hardcode the libstdc++ minor version
     # (e.g. 6.0.28); resolve the real file behind libstdc++.so.6 instead.
     get_filename_component(LIBSTDCXX_REALPATH
         "/usr/lib/x86_64-linux-gnu/libstdc++.so.6" REALPATH)
@@ -161,7 +161,7 @@ if(SYSTEM_LINUX)
             "${LIBSTDCXX_REALPATH}"
         DESTINATION ${lib_dir})
 
-    # dino-robomongo: bundle the modern MongoDB C++ driver (mongocxx/bsoncxx)
+    # robomongo: bundle the modern MongoDB C++ driver (mongocxx/bsoncxx)
     # and the C driver libraries it depends on next to the application.
     # Each library is installed under its SONAME, which is what the binary
     # records as NEEDED entry (e.g. libmongocxx.so._noabi, libmongoc-1.0.so.0).

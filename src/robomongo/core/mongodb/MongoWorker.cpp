@@ -34,7 +34,7 @@
 namespace Robomongo
 {
     std::string const APP_VERSION = PROJECT_VERSION;
-    std::string const APP_NAME_VERSION { "dino-robomongo-" + APP_VERSION };
+    std::string const APP_NAME_VERSION { "robomongo-" + APP_VERSION };
 
     MongoWorker::MongoWorker(ConnectionSettings *connection, bool isLoadMongoRcJs, int batchSize,
                              double mongoTimeoutSec, int shellTimeoutSec, QObject *parent) 
@@ -464,6 +464,21 @@ namespace Robomongo
                 collInfos = client->runCollStatsCommand(namespaces);
                 client->done();
             }
+
+            // The server does not guarantee any order for listCollections.
+            // Sort alphabetically (case-insensitive, with a case-sensitive
+            // tie-breaker) so the explorer tree is predictable.
+            std::sort(collInfos.begin(), collInfos.end(),
+                [](MongoCollectionInfo const& left, MongoCollectionInfo const& right) {
+                    QString const leftName { QtUtils::toQString(left.name()) };
+                    QString const rightName { QtUtils::toQString(right.name()) };
+
+                    int const caseInsensitive = leftName.compare(rightName, Qt::CaseInsensitive);
+                    if (caseInsensitive != 0)
+                        return caseInsensitive < 0;
+
+                    return leftName.compare(rightName, Qt::CaseSensitive) < 0;
+                });
 
             reply(event->sender(), new LoadCollectionNamesResponse(this, event->databaseName(), collInfos));
         } catch(const std::exception &ex) {

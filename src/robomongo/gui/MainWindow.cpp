@@ -532,7 +532,7 @@ namespace Robomongo
 
     /*** About menu ***/
 
-        QAction *aboutRobomongoAction = new QAction("&About dino-robomongo...", this);
+        QAction *aboutRobomongoAction = new QAction("&About robomongo...", this);
         VERIFY(connect(aboutRobomongoAction, SIGNAL(triggered()), this, SLOT(aboutRobomongo())));
 
         // Options menu
@@ -618,7 +618,7 @@ namespace Robomongo
 
         createTabs();
         createStatusBar();
-        setWindowTitle("dino-robomongo - " + QString(PROJECT_VERSION));
+        setWindowTitle("robomongo - " + QString(PROJECT_VERSION));
         setWindowIcon(GuiRegistry::instance().mainWindowIcon());
 
         // Give the window manager a moment to apply the maximized state before
@@ -643,6 +643,8 @@ namespace Robomongo
                this, SLOT(on_networkReply(QNetworkReply*))));
 
         setUnifiedTitleAndToolBarOnMac(false); // https://bugreports.qt.io/browse/QTBUG-68946
+
+
 
     }
 
@@ -1213,7 +1215,7 @@ namespace Robomongo
     {
 #if defined(Q_OS_WIN)
         if (_trayIcon->contextMenu()->actions().size() > 0 && isHidden()) {
-            _trayIcon->contextMenu()->actions().at(0)->setText("Show dino-robomongo");
+            _trayIcon->contextMenu()->actions().at(0)->setText("Show robomongo");
         }
 #endif
     }

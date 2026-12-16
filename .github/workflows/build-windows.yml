@@ -1,0 +1,107 @@
+name: build-windows
+
+# Windows x64 bundle (EXPERIMENTAL, manual trigger only).
+#
+# The Windows path inherited from Robo 3T needs a toolchain that matches the
+# prebuilt MongoDB shell objects in cmake/mongodb/windows-release.objects
+# (MSVC 2017, Qt 5.12.8, OpenSSL 1.1.1). Expect to iterate before it is green:
+# the app may link against those objects only with a compatible MSVC runtime.
+#
+# Consider it a starting point that already does the mechanical work:
+#   * installs Qt 5.12.8 with install-qt-action
+#   * installs OpenSSL 1.1.1 and mongocxx with vcpkg
+#   * configures and builds with MSVC, then packages a zip
+#
+# Trigger it manually from the Actions tab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      shell_dir:
+        description: "Path/artifact with a prebuilt robomongo-shell (windows, release)"
+        required: false
+        default: ""
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64 (experimental)
+    runs-on: windows-2022
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read project version
+        id: version
+        shell: bash
+        run: |
+          V=$(grep -E 'set\(PROJECT_VERSION_(MAJOR|MINOR|PATCH) "' CMakeLists.txt | cut -d'"' -f2 | paste -sd. -)
+          echo "value=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Install Qt 5.12.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.12.8"
+          arch: win64_msvc2017_64
+          cache: true
+
+      - name: Install OpenSSL 1.1.1 and mongocxx (vcpkg)
+        run: |
+          vcpkg install openssl:x64-windows mongo-cxx-driver:x64-windows
+          echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # cmake/FindMongoCxx.cmake uses pkg-config (shipped with the runner image).
+          echo "PKG_CONFIG_PATH=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/lib/pkgconfig" |
+            Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Copy the shell checkout (or explain what is missing)
+        shell: bash
+        run: |
+          SHELL_DIR="${{ github.event.inputs.shell_dir }}"
+          if [[ -z "$SHELL_DIR" || ! -d "$SHELL_DIR/src/mongo" ]]; then
+            echo "::warning::no robomongo-shell checkout provided."
+            echo "::warning::Set the 'shell_dir' input to a directory that contains"
+            echo "::warning::robomongo-shell (branch roboshell-v4.2) built for Windows"
+            echo "::warning::with MSVC 2017, including build/opt objects."
+            echo "SHELL_READY=0" >> "$GITHUB_ENV"
+          else
+            echo "SHELL_READY=1" >> "$GITHUB_ENV"
+            echo "SHELL_DIR=$SHELL_DIR" >> "$GITHUB_ENV"
+          fi
+
+      - name: Configure
+        if: env.SHELL_READY == '1'
+        shell: bash
+        run: |
+          cmake -S . -B build/windows-x64 \
+            -G "Visual Studio 17 2022" -A x64 \
+            -DCMAKE_PREFIX_PATH="$SHELL_DIR;$VCPKG_ROOT/installed/x64-windows;$QT_ROOT_DIR"
+
+      - name: Build
+        if: env.SHELL_READY == '1'
+        run: cmake --build build/windows-x64 --config Release -j
+
+      - name: Install
+        if: env.SHELL_READY == '1'
+        shell: bash
+        run: cmake --install build/windows-x64 --prefix "$PWD/build/windows-x64/install" --config Release
+
+      - name: Package
+        if: env.SHELL_READY == '1'
+        shell: bash
+        run: |
+          V="${{ steps.version.outputs.value }}"
+          mkdir -p build/package
+          7z a -tzip "build/package/robomongo-${V}-windows-x64.zip" \
+            "$PWD/build/windows-x64/install/*"
+
+      - uses: actions/upload-artifact@v4
+        if: env.SHELL_READY == '1'
+        with:
+          name: robomongo-${{ steps.version.outputs.value }}-windows-x64
+          path: build/package/*
+          if-no-files-found: warn
+          retention-days: 30

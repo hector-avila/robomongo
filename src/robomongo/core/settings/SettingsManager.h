@@ -15,15 +15,20 @@ namespace Robomongo
     class ConnectionSettings;
     struct ConfigFileAndImportFunction;
         
+    // Settings layout version. It is intentionally independent from the
+    // application version, so upgrading the app keeps existing connections,
+    // credentials and saved AI conversations in place.
+    auto const SettingsDirVersion = QStringLiteral("2.0.0");
+
     // Current cache directory
     auto const CacheDir = QString("%1/.3T/robo-3t/%2/cache/").arg(QDir::homePath())
-                                                             .arg(PROJECT_VERSION);
+                                                             .arg(SettingsDirVersion);
     // Current config file
     auto const ConfigFilePath = QString("%1/.3T/robo-3t/%2/robo3t.json").arg(QDir::homePath())
-                                                                        .arg(PROJECT_VERSION);  
+                                                                        .arg(SettingsDirVersion);  
     // Current config file directory
     auto const ConfigDir = QString("%1/.3T/robo-3t/%2/").arg(QDir::homePath())
-                                                        .arg(PROJECT_VERSION);  
+                                                        .arg(SettingsDirVersion);  
 
 /* ----------------------------- SettingsManager ------------------------------ */
 

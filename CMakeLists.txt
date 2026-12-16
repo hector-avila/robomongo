@@ -1,18 +1,18 @@
 cmake_minimum_required(VERSION 3.8.0)
-project(DinoRobomongo)
+project(Robomongo)
 
 # Where to look first for CMake modules, before "${CMAKE_ROOT}/Modules" is checked
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
 
 if(WIN32 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "dino-robomongo Windows builds target x64 only. Use a 64-bit Visual Studio generator/toolchain.")
+    message(FATAL_ERROR "robomongo Windows builds target x64 only. Use a 64-bit Visual Studio generator/toolchain.")
 endif()
 
 option(ROBO3T_BUILD_ARM_DRIVER_PROBE "Build only the native ARM MongoDB driver probe." OFF)
 
 # Project version
 set(PROJECT_VERSION_MAJOR "2")
-set(PROJECT_VERSION_MINOR "0")
+set(PROJECT_VERSION_MINOR "1")
 set(PROJECT_VERSION_PATCH "0")
 set(PROJECT_VERSION_BUILD "")
 set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}${PROJECT_VERSION_BUILD}")
@@ -61,7 +61,7 @@ if (SYSTEM_MACOSX)
 endif()
 
 # Projects
-# dino-robomongo: use libssh2 1.9.0 on Linux as well. The 1.7.0 sources
+# robomongo: use libssh2 1.9.0 on Linux as well. The 1.7.0 sources
 # predate OpenSSL 1.1 opaque structs and fail to build against the
 # OpenSSL 1.1.1 that the shell and the app are linked with.
 set(LIBSSH2_VERSION 1.9.0)

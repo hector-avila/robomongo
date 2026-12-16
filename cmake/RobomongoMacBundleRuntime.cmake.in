@@ -1,5 +1,5 @@
 set(APP_ROOT "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/@bundle_name@")
-set(APP_BIN "${APP_ROOT}/Contents/MacOS/dino-robomongo")
+set(APP_BIN "${APP_ROOT}/Contents/MacOS/robomongo")
 set(RUNTIME_LIB_DIR "${APP_ROOT}/Contents/Frameworks")
 set(PLUGIN_DIR "${APP_ROOT}/Contents/PlugIns")
 set(FRAMEWORKS_REF "@executable_path/../Frameworks")

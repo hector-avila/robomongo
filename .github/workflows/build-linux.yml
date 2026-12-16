@@ -1,0 +1,117 @@
+name: build-linux
+
+# Builds the Linux x86_64 bundle.
+#
+# Toolchain recap (see docs/LinuxBuild.md):
+#   * the app is built on ubuntu-24.04 with the distro Qt 5.15
+#   * OpenSSL 1.1.1w and mongocxx 3.10 are compiled from source (cached)
+#   * the legacy MongoDB 4.2 shell is compiled inside an ubuntu:18.04 container
+#     (needs GCC 8 + Python 3.6), then its object debug info is stripped so the
+#     ~5.3 GB tree can be cached
+#
+# Artifacts: robomongo-<version>-linux-x86_64.tar.gz (+ .sha256)
+# On a v* tag the tarball is also attached to the GitHub Release.
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEPS_ROOT: ${{ github.workspace }}/build/ci-deps
+  SHELL_DIR: ${{ github.workspace }}/build/deps/robomongo-shell-v4.2
+  PKG_CONFIG_PATH: ${{ github.workspace }}/build/ci-deps/install/lib/pkgconfig
+
+jobs:
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read project version
+        id: version
+        run: |
+          V=$(grep -E 'set\(PROJECT_VERSION_(MAJOR|MINOR|PATCH) "' CMakeLists.txt | cut -d'"' -f2 | paste -sd. -)
+          echo "value=$V" >> "$GITHUB_OUTPUT"
+          echo "Building robomongo $V"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config \
+            qtbase5-dev qtbase5-dev-tools \
+            libssl-dev libcurl4-openssl-dev libmongoc-dev \
+            git curl
+
+      - name: Cache OpenSSL + mongocxx
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DEPS_ROOT }}
+          key: deps-linux-openssl-1.1.1w-mongocxx-v3.10
+
+      - name: Build OpenSSL + mongocxx
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: bin/ci/build-deps-linux.sh
+
+      - name: Cache legacy shell
+        id: cache-shell
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.SHELL_DIR }}
+          key: shell-linux-v4.2-${{ hashFiles('bin/patch-robomongo-shell-v42-linux') }}
+
+      - name: Build legacy shell (ubuntu:18.04 container)
+        if: steps.cache-shell.outputs.cache-hit != 'true'
+        run: bin/ci/build-shell-linux.sh
+
+      # A cache hit restores the tree without the tag; FindMongoDB needs one.
+      - name: Ensure shell checkout is tagged
+        run: |
+          git -C "$SHELL_DIR" describe --abbrev=0 --tags >/dev/null 2>&1 || git -C "$SHELL_DIR" tag r4.2.0
+
+      - name: Configure
+        run: |
+          cmake -S . -B build/release \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/build/release/install" \
+            -DCMAKE_PREFIX_PATH="$SHELL_DIR;$DEPS_ROOT/openssl"
+
+      - name: Build
+        run: cmake --build build/release -j"$(nproc)"
+
+      - name: Install
+        run: cmake --install build/release
+
+      - name: Package
+        run: bin/ci/package-linux.sh build/release/install build/package
+
+      - name: Smoke test (starts and prints the shell banner)
+        run: |
+          LD_LIBRARY_PATH="$PWD/build/release/install/lib" \
+            timeout 20 build/release/install/bin/robomongo --help > /dev/null
+          echo "binary starts OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robomongo-${{ steps.version.outputs.value }}-linux-x86_64
+          path: build/package/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/package/*
+          fail_on_unmatched_files: true

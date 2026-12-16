@@ -1,5 +1,5 @@
 /*
- * dino-robomongo Linux fix.
+ * robomongo Linux fix.
  *
  * The legacy robomongo-shell (MongoDB 4.2 fork) objects reference the
  * glibc-internal resolver names __res_nsearch and __dn_expand, because the

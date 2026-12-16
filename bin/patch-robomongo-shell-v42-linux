@@ -3,7 +3,7 @@
 # Applies the Linux-specific fixes needed to build the legacy robomongo-shell
 # (MongoDB 4.2 fork) against a modern glibc (>= 2.34) and GCC (>= 11).
 #
-# Usage (from the dino-robomongo repository root):
+# Usage (from the robomongo repository root):
 #     bin/patch-robomongo-shell-v42-linux [path/to/robomongo-shell-v4.2]
 #
 set -euo pipefail
@@ -42,7 +42,7 @@ replace_once(
     thread_h,
     """    static constexpr std::size_t kStackSize =
         std::max(kMongoMinSignalStackSize, std::size_t{MINSIGSTKSZ});""",
-    """    // dino-robomongo Linux fix: glibc >= 2.34 defines MINSIGSTKSZ as a
+    """    // robomongo Linux fix: glibc >= 2.34 defines MINSIGSTKSZ as a
     // sysconf() call, which is not a constant expression. Use the 64KiB
     // floor directly (it is >= the x86-64 MINSIGSTKSZ).
     static constexpr std::size_t kStackSize = kMongoMinSignalStackSize;""",

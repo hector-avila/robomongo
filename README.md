@@ -1,12 +1,14 @@
-# dino-robomongo 2.0.0
+# robomongo 2.1.0
 
-dino-robomongo is a revival of Robo 3T focused on keeping the original app fast, native, and shell-centric while making it useful again with both legacy and modern MongoDB servers.
+[![build-linux](https://github.com/hector-avila/robomongo/actions/workflows/build-linux.yml/badge.svg)](https://github.com/hector-avila/robomongo/actions/workflows/build-linux.yml)
+
+robomongo is a revival of Robo 3T focused on keeping the original app fast, native, and shell-centric while making it useful again with both legacy and modern MongoDB servers.
 
 The main goal of this fork is compatibility without turning the app into a heavy database platform. Older MongoDB installations still matter, but modern MongoDB 7/8 servers require a newer driver path. This project now carries both ideas forward.
 
 ## What Changed
 
-- Rebranded the app as **dino-robomongo 2.0.0**.
+- Rebranded the app as **robomongo 2.1.0**.
 - Added a native macOS ARM64 build path.
 - Rebuilt the embedded Robo Mongo shell/client 4.2 for current macOS ARM machines.
 - Added a modern `mongocxx` driver path for compatibility probing and modern-server operations.
@@ -20,7 +22,7 @@ The main goal of this fork is compatibility without turning the app into a heavy
 
 ## Dual Driver Compatibility
 
-dino-robomongo is designed to support two MongoDB generations:
+robomongo is designed to support two MongoDB generations:
 
 | Driver path | Target servers | Purpose |
 | --- | --- | --- |
@@ -118,8 +120,22 @@ it.
 
 ### Splash and Icons
 
-The app uses dino-robomongo branding for the application icons. There is no
+The app uses robomongo branding for the application icons. There is no
 startup splash screen: the window opens directly.
+
+## Prebuilt binaries
+
+Binaries are built by GitHub Actions and published as workflow artifacts; on a
+`v*` tag the Linux bundle is also attached to the GitHub Release.
+
+| Platform | Artifact | Status |
+| --- | --- | --- |
+| Linux x86-64 | `robomongo-<version>-linux-x86_64.tar.gz` | built on every push |
+| macOS arm64 | `robomongo-<version>-macos-arm64.tar.gz` | experimental, manual trigger |
+| Windows x64 | `robomongo-<version>-windows-x64.zip` | experimental, manual trigger |
+
+See [docs/CI.md](docs/CI.md) for the pipeline details, caching and how to run the
+same steps locally.
 
 ## Build Status
 
@@ -154,7 +170,7 @@ The current Windows package was built with:
 The final installer is:
 
 ```text
-dino-robomongo-2.0.0-windows-x64-setup.exe
+robomongo-windows-x64-setup.exe
 SHA256: c986546d284b9d0215add1fda78328fa5d82233ad60796e8683d0eda706129e0
 ```
 
@@ -173,7 +189,7 @@ The installer creates:
 - a Desktop shortcut
 - an uninstaller entry
 
-For public redistribution, the preferred next hardening step is code signing: sign both `dino-robomongo.exe` and the generated installer, then republish the Windows asset.
+For public redistribution, the preferred next hardening step is code signing: sign both `robomongo.exe` and the generated installer, then republish the Windows asset.
 
 ## Cross-Platform Build Strategy
 
@@ -223,7 +239,7 @@ Once the application is built, install the runtime layout and build the Windows 
 
 ```bat
 cmake --install build\windows-x64 --config Release
-iscc installer\windows\dino-robomongo.iss
+iscc installer\windows\robomongo.iss
 ```
 
 Unit tests can be built and run with:

@@ -1,6 +1,6 @@
-# Building dino-robomongo on Linux
+# Building robomongo on Linux
 
-This is the recipe that produced a working `dino-robomongo 2.0.0` build on
+This is the recipe that produced a working `robomongo 2.1.0` build on
 Ubuntu 24.04 (x86-64, GCC 13, Qt 5.15).
 
 The macOS path is documented in [BuildRobo3TOnMacAndLinux.md](BuildRobo3TOnMacAndLinux.md).
@@ -97,7 +97,7 @@ cmake --install build/release --prefix build/release/install
 Run the built bundle:
 
 ```bash
-build/release/install/bin/dino-robomongo
+build/release/install/bin/robomongo
 ```
 
 ## Linux-specific fixes in this fork

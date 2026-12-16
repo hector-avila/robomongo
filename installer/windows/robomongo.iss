@@ -1,7 +1,7 @@
-#define MyAppName "dino-robomongo"
-#define MyAppVersion "2.0.0"
-#define MyAppPublisher "Dino Robomongo"
-#define MyAppExeName "dino-robomongo.exe"
+#define MyAppName "robomongo"
+#define MyAppVersion "2.1.0"
+#define MyAppPublisher "Robomongo"
+#define MyAppExeName "robomongo.exe"
 #define SourceDir "..\..\build\windows-x64\install"
 #define OutputDir "..\..\build\windows-x64\package"
 
@@ -14,7 +14,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=dino-robomongo-{#MyAppVersion}-windows-x64-setup
+OutputBaseFilename=robomongo-{#MyAppVersion}-windows-x64-setup
 SetupIconFile=..\..\install\windows\robomongo.ico
 Compression=lzma
 SolidCompression=yes

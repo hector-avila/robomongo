@@ -122,7 +122,7 @@ elseif(SYSTEM_MACOSX)
 elseif(SYSTEM_LINUX)  
   list(APPEND MongoDB_LIBS -lresolv -lcurl)
 
-  # dino-robomongo Linux fix: the shell objects reference the legacy
+  # robomongo Linux fix: the shell objects reference the legacy
   # glibc-internal names __res_nsearch/__dn_expand, which modern glibc
   # (>= 2.34) only provides as non-default versioned compat symbols.
   # Link a small shim that forwards them to the public resolver API.

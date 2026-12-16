@@ -1,11 +1,11 @@
 Building Robo 3T (Windows)
 ==============================
 
-Current dino-robomongo Windows status
+Current robomongo Windows status
 -------------
 
 This document is being kept as the Windows bring-up guide for the revived
-`dino-robomongo` codebase. The current verified build target is macOS ARM64;
+`robomongo` codebase. The current verified build target is macOS ARM64;
 Windows is expected to be brought up as **Windows x64**, not 32-bit Windows.
 
 The repo should stay as one cross-platform codebase:

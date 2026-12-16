@@ -1,6 +1,32 @@
+Download latest version:
+https://github.com/hector-avila/robomongo/releases
 
-Download latest version: 
-https://robomongo.org/download
+robomongo 2.1.0 (this fork)
+  New Features:
+  - AI assistant dock (OpenRouter): analyze a collection, generate queries and
+    aggregations, explain queries and errors, apply results to the editor
+  - Saved AI conversations per database/collection, reusable across environments
+  - Linux x86-64 support
+  Fixes:
+  - Paging works on modern MongoDB servers: TLS and replica-set connections now
+    use the modern driver for reads
+  - Pager arrows are disabled on the first and last page instead of showing an
+    alert, and an empty page keeps the current result grid
+  - Main window starts maximized, including behind the connections dialog
+  - Data and index sizes refresh available from the explorer toolbar
+  Other:
+  - Rebranded as robomongo, with the original robomongo icon
+  - Removed the startup splash screen and the revival startup tab
+  - Removed unused artifacts, dead code, obsolete docs and vendored sources
+
+robomongo 2.0.0
+  Source: https://github.com/reginaldoroge/robomongo
+  - Rebranded build of Robo 3T keeping the shell-centric workflow
+  - Native macOS ARM64 build path and refreshed app icons
+  - Modern mongocxx driver path alongside the legacy MongoDB 4.2 client
+  - Driver family/version reported in the connection test UI
+  - Database, collection and index sizes in the explorer
+  - Query result export to JSON, JSON Lines and CSV
 
 Robo 3T 1.4.4 (Aug/2021)
   New Features:

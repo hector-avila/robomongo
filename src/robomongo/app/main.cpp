@@ -62,7 +62,7 @@ int main(int argc, char *argv[], char** envp)
 
     // Initialize Qt application
     QApplication app(argc, argv);
-    app.setWindowIcon(QIcon(":/robomongo/icons/logo-256x256.png"));
+    app.setWindowIcon(QIcon(":/robomongo/icons/robomongo_icon.png"));
 
     // On Unix/Linux Qt is configured to use the system locale settings by default.
     // This can cause a conflict when using POSIX functions, for instance, when

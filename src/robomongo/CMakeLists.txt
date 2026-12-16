@@ -248,7 +248,7 @@ if(SYSTEM_WINDOWS)
     target_sources(robomongo PRIVATE "${CMAKE_BINARY_DIR}/winres.rc")
 
     # Rename output name for Windows
-    set_target_properties(robomongo PROPERTIES OUTPUT_NAME "dino-robomongo")
+    set_target_properties(robomongo PROPERTIES OUTPUT_NAME "robomongo")
 
     # Suppress "warning C4477: 'sprintf'..." from robomongo\shell\db\ptimeutil.cpp
     # Suppress "warning C4291: ...no matching operator delete found" from third_party\mozjs-60
@@ -264,11 +264,11 @@ elseif(SYSTEM_MACOSX)
     string(TIMESTAMP CURRENT_YEAR "%Y")
     set_target_properties(robomongo PROPERTIES
         INSTALL_RPATH "@executable_path/../Frameworks"
-        OUTPUT_NAME "dino-robomongo"
+        OUTPUT_NAME "robomongo"
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/install/macosx/Info.plist.in"
-        MACOSX_BUNDLE_BUNDLE_NAME "dino-robomongo"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "local.dino.robomongo"
-        MACOSX_BUNDLE_INFO_STRING "dino-robomongo ${PROJECT_VERSION}. Revival build, ${CURRENT_YEAR}"
+        MACOSX_BUNDLE_BUNDLE_NAME "robomongo"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "robomongo"
+        MACOSX_BUNDLE_INFO_STRING "robomongo ${PROJECT_VERSION}. Revival build, ${CURRENT_YEAR}"
         MACOSX_BUNDLE_SHORT_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_LONG_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -281,7 +281,7 @@ elseif(SYSTEM_MACOSX)
 elseif(SYSTEM_LINUX)
     set_target_properties(robomongo PROPERTIES
         INSTALL_RPATH "$ORIGIN/../lib"
-        OUTPUT_NAME "dino-robomongo")
+        OUTPUT_NAME "robomongo")
 endif()
 
 # Install

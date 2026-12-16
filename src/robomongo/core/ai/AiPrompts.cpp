@@ -41,7 +41,7 @@ namespace Robomongo
             std::string prompt;
 
             prompt +=
-                "You are the MongoDB assistant built into Robo 3T (dino-robomongo), a native "
+                "You are the MongoDB assistant built into Robo 3T (robomongo), a native "
                 "MongoDB GUI. You help users understand their collections and write correct "
                 "MongoDB queries and aggregation pipelines.\n\n";
 
