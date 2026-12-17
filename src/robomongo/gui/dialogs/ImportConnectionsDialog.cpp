@@ -26,6 +26,7 @@
 #include "robomongo/core/settings/CredentialSettings.h"
 #include "robomongo/core/settings/SettingsManager.h"
 #include "robomongo/core/settings/SettingsPaths.h"
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/vault/ConnectionsBackup.h"
 #include "robomongo/core/vault/Vault.h"
 #include "robomongo/core/utils/QtUtils.h"
@@ -74,6 +75,7 @@ namespace Robomongo
         _passphraseEdit(nullptr),
         _showPasswordsCheckBox(nullptr),
         _importConversationsCheckBox(nullptr),
+        _importShellScriptCheckBox(nullptr),
         _statusLabel(nullptr),
         _loadButton(nullptr),
         _applyButton(nullptr),
@@ -114,6 +116,11 @@ namespace Robomongo
         _importConversationsCheckBox = new QCheckBox(tr("Import AI conversations"), this);
         _importConversationsCheckBox->setChecked(true);
         optionsRow->addWidget(_importConversationsCheckBox);
+        _importShellScriptCheckBox = new QCheckBox(tr("Replace the shell startup script"), this);
+        _importShellScriptCheckBox->setToolTip(tr(
+            "Only enabled when the backup contains a script."));
+        _importShellScriptCheckBox->setEnabled(false);
+        optionsRow->addWidget(_importShellScriptCheckBox);
         optionsRow->addStretch();
         layout->addLayout(optionsRow);
 
@@ -191,6 +198,14 @@ namespace Robomongo
             _statusLabel->setText(tr("Could not read the backup: %1").arg(error));
             return;
         }
+
+        _pendingShellScript = contents.shellScript;
+        bool const hasScript = !contents.shellScript.isEmpty();
+        _importShellScriptCheckBox->setEnabled(hasScript);
+        _importShellScriptCheckBox->setChecked(hasScript && !ShellRc::exists());
+        _importShellScriptCheckBox->setText(hasScript
+            ? tr("Replace the shell startup script (%1 bytes)").arg(contents.shellScript.size())
+            : tr("The backup has no shell startup script"));
 
         _conversations = QJsonArray();
         for (auto const &conversation : contents.conversations)
@@ -356,6 +371,7 @@ namespace Robomongo
         // Conversations are appended; identical ones would create a new file with
         // the same name, so the user can delete them from the AI dock if needed.
         int conversations = 0;
+        int scriptRestored = 0;
         if (_importConversationsCheckBox->isChecked()) {
             ai::ConversationStore store(SettingsPaths::conversationsDir());
             for (auto const &value : _conversations) {
@@ -386,13 +402,26 @@ namespace Robomongo
             }
         }
 
+        if (_importShellScriptCheckBox->isEnabled() && _importShellScriptCheckBox->isChecked()) {
+            QString scriptError;
+            bool const ok = ShellRc::write(_pendingShellScript, &scriptError);
+            if (!ok) {
+                QMessageBox::warning(this, tr("Restore connections"),
+                    tr("Could not restore the shell startup script: %1").arg(scriptError));
+            } else {
+                ++scriptRestored;
+            }
+        }
+
         settings->save();
 
-        _applied = (replaced + added + conversations) > 0;
+        _applied = (replaced + added + conversations + scriptRestored) > 0;
 
         QMessageBox::information(this, tr("Restore connections"),
-            tr("Connections replaced: %1\nConnections added: %2\nConversations imported: %3")
-                .arg(replaced).arg(added).arg(conversations));
+            tr("Connections replaced: %1\nConnections added: %2\nConversations imported: %3"
+               "\nShell script restored: %4")
+                .arg(replaced).arg(added).arg(conversations)
+                .arg(scriptRestored ? tr("yes") : tr("no")));
 
         accept();
     }

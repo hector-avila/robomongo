@@ -9,6 +9,7 @@
 #include <QDirIterator>
 #include <QBuffer>
 
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/vault/Vault.h"
 #include "robomongo/core/vault/VaultSession.h"
 
@@ -21,6 +22,7 @@
 #include "robomongo/core/settings/SslSettings.h"
 #include "robomongo/core/utils/Logger.h"
 #include "robomongo/core/utils/QtUtils.h"
+#include "robomongo/core/utils/DateDisplay.h"
 #include "robomongo/core/utils/StdUtils.h"
 #include "robomongo/gui/AppStyle.h"
 #include "robomongo/utils/common.h"
@@ -107,7 +109,6 @@ namespace Robomongo
         _timeZone(Utc),
         _viewMode(Robomongo::Tree),
         _autocompletionMode(AutocompleteAll),
-        _loadMongoRcJs(false),
         _minimizeToTray(false),
         _lineNumbers(false),
         _disableConnectionShortcuts(false),
@@ -265,6 +266,7 @@ namespace Robomongo
 
         vaultFile.write(envelope);
         vaultFile.close();
+        SettingsPaths::hardenFile(SettingsPaths::vaultFile());
 
         // The plaintext catalog must not linger once the vault holds the content.
         QFile::remove(configFilePath());
@@ -309,6 +311,9 @@ namespace Robomongo
         VaultSession::instance().setUnlockedKey(key, salt);
         _masterPasswordPromptSkipped = false;
 
+        // A plain shell script becomes encrypted with the new master key.
+        ShellRc::syncWithVault();
+
         // writeVault() is used directly: save() decides between plaintext and
         // vault by looking at the existing files, and the vault does not exist yet.
         if (!writeVault(error))
@@ -331,6 +336,9 @@ namespace Robomongo
 
     bool SettingsManager::disableMasterPassword(QString *error)
     {
+        // Keep the shell script readable: it is about to lose its encryption key.
+        QByteArray const shellScript = ShellRc::read(nullptr);
+
         QByteArray const data = serialize();
         if (data.isEmpty()) {
             if (error)
@@ -350,6 +358,10 @@ namespace Robomongo
 
         QFile::remove(SettingsPaths::vaultFile());
         VaultSession::instance().forget();
+
+        if (!shellScript.isEmpty())
+            ShellRc::write(shellScript, nullptr);
+
         return true;
     }
 
@@ -459,7 +471,6 @@ namespace Robomongo
             timeZone = 0;
 
         _timeZone = (SupportedTimes)timeZone;
-        _loadMongoRcJs = map.value("loadMongoRcJs").toBool();
         _disableConnectionShortcuts = map.value("disableConnectionShortcuts").toBool();
         
         if (map.contains("acceptedEulaVersions")) 
@@ -556,9 +567,22 @@ namespace Robomongo
         if (map.contains("aiReasoning"))
             _aiReasoning = map.value("aiReasoning").toBool();
 
+        // Time zones: an empty list means "seed with the machine zone" and an
+        // empty id means "the machine zone", so upgrades keep working.
+        _timeZoneOptions = map.value("timeZoneOptions").toStringList();
+        _timeZoneId = map.value("timeZoneId").toString();
+        if (_timeZoneOptions.isEmpty() || _timeZoneId.isEmpty()) {
+            QString const system = DateDisplay::systemZoneId();
+            if (_timeZoneOptions.isEmpty() && !system.isEmpty())
+                _timeZoneOptions = DateDisplay::defaultZoneOptions();
+            if (_timeZoneId.isEmpty())
+                _timeZoneId = system;
+        }
+
         if (map.contains("autoLockMinutes"))
             setAutoLockMinutes(map.value("autoLockMinutes").toInt());
         _masterPasswordPromptSkipped = map.value("masterPasswordPromptSkipped").toBool();
+        _shellScriptImportAsked = map.value("shellScriptImportAsked").toBool();
 
 
         // Load connection settings from previous versions of Robomongo
@@ -590,7 +614,6 @@ namespace Robomongo
         map.insert("autocompletionMode", _autocompletionMode);
 
         // 6. Save loadInitJs
-        map.insert("loadMongoRcJs", _loadMongoRcJs);
 
         // 7. Save disableConnectionShortcuts
         map.insert("disableConnectionShortcuts", _disableConnectionShortcuts);
@@ -649,7 +672,10 @@ namespace Robomongo
         map.insert("aiStreaming", _aiStreaming);
         map.insert("aiReasoning", _aiReasoning);
         map.insert("autoLockMinutes", _autoLockMinutes);
+        map.insert("timeZoneOptions", _timeZoneOptions);
+        map.insert("timeZoneId", _timeZoneId);
         map.insert("masterPasswordPromptSkipped", _masterPasswordPromptSkipped);
+        map.insert("shellScriptImportAsked", _shellScriptImportAsked);
         
         return map;
     }

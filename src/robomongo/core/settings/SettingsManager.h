@@ -103,8 +103,25 @@ namespace Robomongo
         void setUuidEncoding(UUIDEncoding encoding) { _uuidEncoding = encoding; }
         UUIDEncoding uuidEncoding() const { return _uuidEncoding; }
 
+        /**
+         * @brief UTC or "the zone selected in timeZoneId()".
+         */
         void setTimeZone(SupportedTimes timeZ) { _timeZone = timeZ; }
         SupportedTimes timeZone() const { return _timeZone; }
+
+        /**
+         * @brief IANA zone used when timeZone() is LocalTime.
+         *
+         * Empty means "the system zone of this machine".
+         */
+        void setTimeZoneId(const QString &id) { _timeZoneId = id; }
+        QString timeZoneId() const { return _timeZoneId; }
+
+        /**
+         * @brief IANA zones offered in the "Display Dates In" menu.
+         */
+        void setTimeZoneOptions(const QStringList &ids) { _timeZoneOptions = ids; }
+        QStringList timeZoneOptions() const { return _timeZoneOptions; }
 
         void setViewMode(ViewMode viewMode) { _viewMode = viewMode; }
         ViewMode viewMode() const { return _viewMode; }
@@ -123,9 +140,6 @@ namespace Robomongo
 
         void setLineNumbers(bool showLineNumbers) { _lineNumbers = showLineNumbers; }
         bool lineNumbers() const { return _lineNumbers; }
-
-        void setLoadMongoRcJs(bool isLoadJs) { _loadMongoRcJs = isLoadJs; }
-        bool loadMongoRcJs() const { return _loadMongoRcJs; }
 
         void setDisableConnectionShortcuts(bool isDisable) { _disableConnectionShortcuts = isDisable; }
         bool disableConnectionShortcuts() const { return _disableConnectionShortcuts; }
@@ -211,6 +225,10 @@ namespace Robomongo
         /** Auto-lock after N minutes of inactivity. 0 means never. */
         void setAutoLockMinutes(int minutes);
         int autoLockMinutes() const { return _autoLockMinutes; }
+
+        /** True once the shell-script import was offered (never asked twice). */
+        void setShellScriptImportAsked(bool asked) { _shellScriptImportAsked = asked; }
+        bool shellScriptImportAsked() const { return _shellScriptImportAsked; }
 
         /** True when the user chose "not now" in the master password prompt. */
         void setMasterPasswordPromptSkipped(bool skipped) { _masterPasswordPromptSkipped = skipped; }
@@ -302,9 +320,10 @@ namespace Robomongo
 
         UUIDEncoding _uuidEncoding;
         SupportedTimes _timeZone;
+        QString _timeZoneId;
+        QStringList _timeZoneOptions;
         ViewMode _viewMode;
         AutocompletionMode _autocompletionMode;
-        bool _loadMongoRcJs;
         bool _autoExpand;
         bool _autoExec;
         bool _minimizeToTray;
@@ -331,6 +350,7 @@ namespace Robomongo
 
         int _autoLockMinutes = 0;
         bool _masterPasswordPromptSkipped = false;
+        bool _shellScriptImportAsked = false;
         bool _vaultWriteAttempted = false;
         QString _currentStyle;
         QString _textFontFamily;

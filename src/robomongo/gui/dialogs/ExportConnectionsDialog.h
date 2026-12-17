@@ -39,6 +39,7 @@ namespace Robomongo
         QLineEdit *_confirmEdit;
         QCheckBox *_includePasswordsCheckBox;
         QCheckBox *_includeConversationsCheckBox;
+        QCheckBox *_includeShellScriptCheckBox;
         QLabel *_statusLabel;
         QPushButton *_exportButton;
     };

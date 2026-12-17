@@ -24,7 +24,7 @@ namespace Robomongo
         Q_OBJECT
 
     public:        
-        explicit MongoWorker(ConnectionSettings *connection, bool isLoadMongoRcJs, int batchSize,
+        explicit MongoWorker(ConnectionSettings *connection, int batchSize,
                              double mongoTimeoutSec, int shellTimeoutSec, QObject *parent = nullptr);
 
         ~MongoWorker();
@@ -198,7 +198,6 @@ namespace Robomongo
 
         std::unique_ptr<ScriptEngine> _scriptEngine;
 
-        const bool _isLoadMongoRcJs;
         const int _batchSize;
         int _timerId;
         int _dbAutocompleteCacheTimerId;

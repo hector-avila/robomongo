@@ -11,6 +11,13 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QMessageBox>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QListWidget>
+#include <QTimeZone>
+#include <QFontDatabase>
+#include <QPlainTextEdit>
+#include <QMessageBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -23,6 +30,7 @@
 #include "robomongo/core/settings/SettingsManager.h"
 #include "robomongo/core/ai/OpenRouterClient.h"
 #include "robomongo/core/settings/SettingsPaths.h"
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/vault/Vault.h"
 #include "robomongo/core/vault/VaultSession.h"
 #include "robomongo/gui/MainWindow.h"
@@ -37,9 +45,23 @@ namespace Robomongo
 
         setWindowTitle("Preferences " PROJECT_NAME_TITLE);
         setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-        setFixedSize(height, width);
+        setMinimumSize(580, 500);
+        resize(width, height);
+
+        // Three tabs keep the dialog usable on small screens (the content used
+        // to need more than 1000 px in a single column).
+        auto *tabs = new QTabWidget(this);
+        auto *generalTab = new QWidget(tabs);
+        auto *aiTab = new QWidget(tabs);
+        auto *securityTab = new QWidget(tabs);
+        auto *scriptTab = new QWidget(tabs);
+        auto *generalLayout = new QVBoxLayout(generalTab);
+        auto *aiLayout = new QVBoxLayout(aiTab);
+        auto *securityTabLayout = new QVBoxLayout(securityTab);
+        auto *scriptTabLayout = new QVBoxLayout(scriptTab);
 
         QVBoxLayout *layout = new QVBoxLayout(this);
+        layout->addWidget(tabs);
 
         QHBoxLayout *defLayout = new QHBoxLayout(this);
         QLabel *defDisplayModeLabel = new QLabel("Default display mode:");
@@ -52,20 +74,45 @@ namespace Robomongo
         }
         _defDisplayModeComboBox->addItems(modes);
         defLayout->addWidget(_defDisplayModeComboBox);
-        layout->addLayout(defLayout);
+        generalLayout->addLayout(defLayout);
 
-        QHBoxLayout *timeZoneLayout = new QHBoxLayout(this);
-        QLabel *timeZoneLabel = new QLabel("Display Dates in:");
-        timeZoneLayout->addWidget(timeZoneLabel);
-        _timeZoneComboBox = new QComboBox();
-        QStringList times;
-        for (int i = Utc; i <= LocalTime; ++i)
-        {
-            times.append(convertTimesToString(static_cast<SupportedTimes>(i)));
+        // --- Time zones available in "Display Dates In..." ---
+        auto *timeZoneGroup = new QGroupBox(tr("Date display"), this);
+        auto *timeZoneLayout = new QVBoxLayout(timeZoneGroup);
+
+        auto *timeZoneHint = new QLabel(tr(
+            "UTC is always available. Enable the time zones you want to appear in "
+            "Options \u2192 Display Dates In..."), timeZoneGroup);
+        timeZoneHint->setWordWrap(true);
+        timeZoneLayout->addWidget(timeZoneHint);
+
+        _timeZoneFilterEdit = new QLineEdit(timeZoneGroup);
+        _timeZoneFilterEdit->setPlaceholderText(tr("Filter (e.g. America/Mexico, Europe/Madrid)"));
+        _timeZoneFilterEdit->setClearButtonEnabled(true);
+        timeZoneLayout->addWidget(_timeZoneFilterEdit);
+
+        _timeZoneList = new QListWidget(timeZoneGroup);
+        _timeZoneList->setMaximumHeight(170);
+        _timeZoneList->setSelectionMode(QAbstractItemView::NoSelection);
+
+        QList<QByteArray> const zoneIds = QTimeZone::availableTimeZoneIds();
+        for (auto const &id : zoneIds) {
+            auto *item = new QListWidgetItem(QString::fromUtf8(id), _timeZoneList);
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(Qt::Unchecked);
         }
-        _timeZoneComboBox->addItems(times);
-        timeZoneLayout->addWidget(_timeZoneComboBox);
-        layout->addLayout(timeZoneLayout);
+        timeZoneLayout->addWidget(_timeZoneList);
+
+        VERIFY(connect(_timeZoneFilterEdit, &QLineEdit::textChanged, this,
+            [this](const QString &text) {
+                for (int i = 0; i < _timeZoneList->count(); ++i) {
+                    QListWidgetItem *item = _timeZoneList->item(i);
+                    item->setHidden(!text.isEmpty()
+                        && !item->text().contains(text, Qt::CaseInsensitive));
+                }
+            }));
+
+        generalLayout->addWidget(timeZoneGroup);
 
         QHBoxLayout *uuidEncodingLayout = new QHBoxLayout(this);
         QLabel *uuidEncodingLabel = new QLabel("Legacy UUID Encoding:");
@@ -78,13 +125,10 @@ namespace Robomongo
         }
         _uuidEncodingComboBox->addItems(uuids);
         uuidEncodingLayout->addWidget(_uuidEncodingComboBox);
-        layout->addLayout(uuidEncodingLayout);        
-
-        _loadMongoRcJsCheckBox = new QCheckBox("Load .mongorc.js");
-        layout->addWidget(_loadMongoRcJsCheckBox);
+        generalLayout->addLayout(uuidEncodingLayout);
 
         _disabelConnectionShortcutsCheckBox = new QCheckBox("Disable connection shortcuts");
-        layout->addWidget(_disabelConnectionShortcutsCheckBox);
+        generalLayout->addWidget(_disabelConnectionShortcutsCheckBox);
 
         QHBoxLayout *stylesLayout = new QHBoxLayout(this);
         QLabel *stylesLabel = new QLabel("Styles:");
@@ -92,7 +136,7 @@ namespace Robomongo
         _stylesComboBox = new QComboBox();
         _stylesComboBox->addItems(AppStyleUtils::getSupportedStyles());
         stylesLayout->addWidget(_stylesComboBox);
-        layout->addLayout(stylesLayout);   
+        generalLayout->addLayout(stylesLayout);
 
         // --- AI assistant (OpenRouter) ---
         _aiClient = new ai::OpenRouterClient(this);
@@ -158,7 +202,7 @@ namespace Robomongo
         _aiStatusLabel->setWordWrap(true);
         aiForm->addRow(_aiStatusLabel);
 
-        layout->addWidget(aiGroup);
+        aiLayout->addWidget(aiGroup);
 
         VERIFY(connect(_aiLoadModelsButton, SIGNAL(clicked()), this, SLOT(ui_loadModels())));
         VERIFY(connect(_aiClient, &ai::OpenRouterClient::modelsReady, this,
@@ -211,11 +255,66 @@ namespace Robomongo
         autoLockRow->addStretch();
         securityLayout->addLayout(autoLockRow);
 
-        layout->addWidget(securityGroup);
+        securityTabLayout->addWidget(securityGroup);
 
         VERIFY(connect(_enableMasterPasswordButton, SIGNAL(clicked()), this, SLOT(ui_enableMasterPassword())));
         VERIFY(connect(_changeMasterPasswordButton, SIGNAL(clicked()), this, SLOT(ui_changeMasterPassword())));
         VERIFY(connect(_disableMasterPasswordButton, SIGNAL(clicked()), this, SLOT(ui_disableMasterPassword())));
+
+        generalLayout->addStretch();
+        aiLayout->addStretch();
+        securityTabLayout->addStretch();
+
+        // --- Shell startup script (rc.js) ---
+        auto *scriptHint = new QLabel(tr(
+            "This script runs in every new shell, so the functions you define here are "
+            "available in all query tabs. It is stored in <code>%1</code> and encrypted "
+            "when a master password is configured.").arg(ShellRc::plainPath().toHtmlEscaped()),
+            scriptTab);
+        scriptHint->setWordWrap(true);
+        scriptTabLayout->addWidget(scriptHint);
+
+        _shellScriptStatusLabel = new QLabel(scriptTab);
+        _shellScriptStatusLabel->setWordWrap(true);
+        scriptTabLayout->addWidget(_shellScriptStatusLabel);
+
+        _shellScriptEdit = new QPlainTextEdit(scriptTab);
+        _shellScriptEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        _shellScriptEdit->setPlaceholderText(tr(
+            "// Example: a helper available in every query tab\n"
+            "DB.countActive = function (coll) {\n"
+            "    return db.getCollection(coll).count({ active: true });\n"
+            "};"));
+        scriptTabLayout->addWidget(_shellScriptEdit, 1);
+
+        auto *scriptButtons = new QHBoxLayout();
+        _importLegacyScriptButton = new QPushButton(tr("Import from legacy scripts..."), scriptTab);
+        _importLegacyScriptButton->setToolTip(tr(
+            "Appends ~/.mongorc.js and ~/.robomongorc.js to this file, so you can review "
+            "the result before saving. Requires a master password."));
+
+        auto *reloadScript = new QPushButton(tr("Reload"), scriptTab);
+        auto *saveScript = new QPushButton(tr("Save"), scriptTab);
+        auto *clearScript = new QPushButton(tr("Remove"), scriptTab);
+        scriptButtons->addWidget(_importLegacyScriptButton);
+        scriptButtons->addWidget(reloadScript);
+        scriptButtons->addWidget(saveScript);
+        scriptButtons->addWidget(clearScript);
+        scriptButtons->addStretch();
+        scriptTabLayout->addLayout(scriptButtons);
+
+        VERIFY(connect(_importLegacyScriptButton, SIGNAL(clicked()), this, SLOT(ui_importLegacyScripts())));
+        VERIFY(connect(reloadScript, SIGNAL(clicked()), this, SLOT(ui_reloadShellScript())));
+        VERIFY(connect(saveScript, SIGNAL(clicked()), this, SLOT(ui_saveShellScript())));
+        VERIFY(connect(clearScript, &QPushButton::clicked, this, [this]() {
+            _shellScriptEdit->clear();
+            ui_saveShellScript();
+        }));
+
+        tabs->addTab(generalTab, tr("General"));
+        tabs->addTab(aiTab, tr("AI Assistant"));
+        tabs->addTab(securityTab, tr("Security"));
+        tabs->addTab(scriptTab, tr("Shell script"));
 
         QDialogButtonBox *buttonBox = new QDialogButtonBox(this);
         buttonBox->setOrientation(Qt::Horizontal);
@@ -223,7 +322,6 @@ namespace Robomongo
         VERIFY(connect(buttonBox, SIGNAL(accepted()), this, SLOT(accept())));
         VERIFY(connect(buttonBox, SIGNAL(rejected()), this, SLOT(reject())));
         layout->addWidget(buttonBox);
-        setLayout(layout);
 
         syncWithSettings();
     }
@@ -232,9 +330,15 @@ namespace Robomongo
     {
 
         utils::setCurrentText(_defDisplayModeComboBox, convertViewModeToString(Robomongo::AppRegistry::instance().settingsManager()->viewMode()));
-        utils::setCurrentText(_timeZoneComboBox, convertTimesToString(Robomongo::AppRegistry::instance().settingsManager()->timeZone()));
+        // Enabled time zones (the list is huge: mark the ones in use).
+        SettingsManager const *timeZoneSettings = AppRegistry::instance().settingsManager();
+        QStringList const enabledZones = timeZoneSettings->timeZoneOptions();
+        for (int i = 0; i < _timeZoneList->count(); ++i) {
+            QListWidgetItem *item = _timeZoneList->item(i);
+            item->setCheckState(enabledZones.contains(item->text()) ? Qt::Checked : Qt::Unchecked);
+        }
         utils::setCurrentText(_uuidEncodingComboBox, convertUUIDEncodingToString(Robomongo::AppRegistry::instance().settingsManager()->uuidEncoding()));
-        _loadMongoRcJsCheckBox->setChecked(AppRegistry::instance().settingsManager()->loadMongoRcJs());
+
         _disabelConnectionShortcutsCheckBox->setChecked(AppRegistry::instance().settingsManager()->disableConnectionShortcuts());
         utils::setCurrentText(_stylesComboBox, Robomongo::AppRegistry::instance().settingsManager()->currentStyle());
 
@@ -253,6 +357,7 @@ namespace Robomongo
         _aiStatusLabel->clear();
 
         syncSecuritySection();
+        ui_reloadShellScript();
     }
 
     void PreferencesDialog::accept()
@@ -260,13 +365,10 @@ namespace Robomongo
         ViewMode mode = convertStringToViewMode(QtUtils::toStdString(_defDisplayModeComboBox->currentText()).c_str());
         Robomongo::AppRegistry::instance().settingsManager()->setViewMode(mode);
 
-        SupportedTimes time = convertStringToTimes(QtUtils::toStdString(_timeZoneComboBox->currentText()).c_str());
-        Robomongo::AppRegistry::instance().settingsManager()->setTimeZone(time);
-
         UUIDEncoding uuidC = convertStringToUUIDEncoding(QtUtils::toStdString(_uuidEncodingComboBox->currentText()).c_str());
         Robomongo::AppRegistry::instance().settingsManager()->setUuidEncoding(uuidC);
 
-        AppRegistry::instance().settingsManager()->setLoadMongoRcJs(_loadMongoRcJsCheckBox->isChecked());
+
         AppRegistry::instance().settingsManager()->setDisableConnectionShortcuts(_disabelConnectionShortcutsCheckBox->isChecked());
         Robomongo::AppRegistry::instance().settingsManager()->setCurrentStyle(_stylesComboBox->currentText());
 
@@ -280,6 +382,16 @@ namespace Robomongo
         settings->setAiIncludeSampleValues(_aiIncludeSamplesCheckBox->isChecked());
         settings->setAiStreaming(_aiStreamingCheckBox->isChecked());
         settings->setAutoLockMinutes(_autoLockComboBox->currentData().toInt());
+
+        // Time zones enabled for the menu: UTC stays implicit, so an empty list
+        // is valid and means "only UTC".
+        QStringList enabledZones;
+        for (int i = 0; i < _timeZoneList->count(); ++i) {
+            QListWidgetItem *item = _timeZoneList->item(i);
+            if (item->checkState() == Qt::Checked)
+                enabledZones << item->text();
+        }
+        settings->setTimeZoneOptions(enabledZones);
         settings->setAiReasoning(_aiReasoningCheckBox->isChecked());
         AppStyleUtils::applyStyle(_stylesComboBox->currentText());
         Robomongo::AppRegistry::instance().settingsManager()->save();
@@ -380,6 +492,93 @@ namespace Robomongo
         }
 
         syncSecuritySection();
+    }
+
+    void PreferencesDialog::ui_reloadShellScript()
+    {
+        QString error;
+        QByteArray const content = ShellRc::read(&error);
+        _shellScriptEdit->setPlainText(QString::fromUtf8(content));
+        updateShellScriptStatus(error);
+    }
+
+    void PreferencesDialog::ui_importLegacyScripts()
+    {
+        auto const legacy = ShellRc::legacyFiles();
+        if (legacy.isEmpty())
+            return;
+
+        if (!AppRegistry::instance().settingsManager()->masterPasswordEnabled()) {
+            QMessageBox::information(this, tr("Import shell scripts"),
+                tr("Set a master password first: imported scripts are stored encrypted."));
+            return;
+        }
+
+        QStringList paths;
+        for (auto const &file : legacy)
+            if (!file.empty)
+                paths << file.path;
+
+        if (paths.isEmpty()) {
+            QMessageBox::information(this, tr("Import shell scripts"),
+                tr("The scripts found are empty."));
+            return;
+        }
+
+        // No se escribe nada: se vuelca al editor para revisar y guardar.
+        QByteArray const combined = ShellRc::combineForImport(paths,
+            _shellScriptEdit->toPlainText().toUtf8());
+
+        _shellScriptEdit->setPlainText(QString::fromUtf8(combined));
+        _shellScriptStatusLabel->setText(tr(
+            "<b>Review the imported content and press Save.</b> Nothing has been written yet."));
+    }
+
+    void PreferencesDialog::ui_saveShellScript()
+    {
+        QString error;
+        bool const ok = ShellRc::write(_shellScriptEdit->toPlainText().toUtf8(), &error);
+        updateShellScriptStatus(ok ? QString() : error);
+    }
+
+    void PreferencesDialog::updateShellScriptStatus(const QString &error)
+    {
+        if (!error.isEmpty()) {
+            _shellScriptStatusLabel->setText(QString("<span style='color:firebrick;'>%1</span>")
+                .arg(error.toHtmlEscaped()));
+            return;
+        }
+
+        QString const storage = ShellRc::isEncrypted()
+            ? tr("encrypted with your master password")
+            : tr("plain text (set a master password to encrypt it)");
+
+        QString text = tr("Stored in <code>%1</code> &mdash; %2")
+            .arg((ShellRc::isEncrypted() ? ShellRc::encryptedPath() : ShellRc::plainPath())
+                     .toHtmlEscaped(),
+                 storage);
+
+        auto const legacy = ShellRc::legacyFiles();
+        if (!legacy.isEmpty()) {
+            QStringList names;
+            for (auto const &file : legacy)
+                names << file.name;
+
+            bool const hasMasterPassword =
+                AppRegistry::instance().settingsManager()->masterPasswordEnabled();
+
+            text += hasMasterPassword
+                ? tr("<br/>Legacy scripts available to import: %1")
+                      .arg(names.join(QStringLiteral(", ")))
+                : tr("<br/><b>You have shell scripts from a previous version</b> (%1). "
+                     "Set a master password to import them.")
+                      .arg(names.join(QStringLiteral(", ")));
+        }
+
+        _shellScriptStatusLabel->setText(text);
+
+        _importLegacyScriptButton->setEnabled(!legacy.isEmpty()
+            && AppRegistry::instance().settingsManager()->masterPasswordEnabled());
     }
 
     void PreferencesDialog::ui_loadModels()

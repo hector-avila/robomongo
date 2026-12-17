@@ -7,6 +7,7 @@ namespace Robomongo
     namespace
     {
         const QByteArray ConversationsInfo = QByteArrayLiteral("robomongo/conversations/v1");
+        const QByteArray ShellScriptInfo = QByteArrayLiteral("robomongo/shellrc/v1");
     }
 
     VaultSession &VaultSession::instance()
@@ -19,6 +20,7 @@ namespace Robomongo
     {
         vault::Vault::cleanse(_key);
         _conversationKey.clear();
+        _shellScriptKey.clear();
 
         if (key.size() == vault::Vault::KeyLength) {
             _key = key;
@@ -37,6 +39,17 @@ namespace Robomongo
         return _conversationKey;
     }
 
+    QByteArray VaultSession::shellScriptKey()
+    {
+        if (!isUnlocked())
+            return QByteArray();
+
+        if (_shellScriptKey.isEmpty())
+            _shellScriptKey = vault::Vault::hkdfSha256(_key, ShellScriptInfo);
+
+        return _shellScriptKey;
+    }
+
     void VaultSession::setSettingsPlaintext(const QByteArray &json)
     {
         _settingsPlaintext = json;
@@ -46,6 +59,7 @@ namespace Robomongo
     {
         vault::Vault::cleanse(_key);
         vault::Vault::cleanse(_conversationKey);
+        vault::Vault::cleanse(_shellScriptKey);
         _salt.clear();
         _settingsPlaintext.clear();
     }

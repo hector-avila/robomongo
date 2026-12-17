@@ -33,6 +33,7 @@
 #include "robomongo/core/AppRegistry.h"
 #include "robomongo/core/EventBus.h"
 #include "robomongo/core/utils/QtUtils.h"
+#include "robomongo/core/utils/DateDisplay.h"
 #include "robomongo/core/utils/Logger.h"
 
 #include "robomongo/gui/widgets/LogWidget.h"
@@ -323,16 +324,12 @@ namespace Robomongo
 
     /*** Options menu ***/
 
-        QMenu *optionsMenu = menuBar()->addMenu("Options");
-
-        // View Mode
-        QMenu *defaultViewModeMenu = optionsMenu->addMenu("Default View Mode");
-        defaultViewModeMenu->addAction(customModeAction);
-        defaultViewModeMenu->addAction(treeModeAction);
-        defaultViewModeMenu->addAction(tableModeAction);
-        defaultViewModeMenu->addAction(textModeAction);
-        
-        optionsMenu->addSeparator();
+        // Result view mode lives in View (the default is set in the preferences).
+        _viewMenu->addSeparator();
+        _viewMenu->addAction(textModeAction);
+        _viewMenu->addAction(treeModeAction);
+        _viewMenu->addAction(tableModeAction);
+        _viewMenu->addAction(customModeAction);
 
         QActionGroup *modeGroup = new QActionGroup(this);
         modeGroup->addAction(textModeAction);
@@ -340,51 +337,17 @@ namespace Robomongo
         modeGroup->addAction(tableModeAction);
         modeGroup->addAction(customModeAction);
 
-        // Time Zone
-        QAction *utcTime = new QAction(convertTimesToString(Utc), this);
-        utcTime->setCheckable(true);
-        utcTime->setChecked(AppRegistry::instance().settingsManager()->timeZone() == Utc);
-        VERIFY(connect(utcTime, SIGNAL(triggered()), this, SLOT(setUtcTimeZone())));
+        QMenu *optionsMenu = menuBar()->addMenu("Options");
 
-        QAction *localTime = new QAction(convertTimesToString(LocalTime), this);
-        localTime->setCheckable(true);
-        localTime->setChecked(AppRegistry::instance().settingsManager()->timeZone() == LocalTime);
-        VERIFY(connect(localTime, SIGNAL(triggered()), this, SLOT(setLocalTimeZone())));
+        // Date display: UTC plus the time zones enabled in the preferences.
+        _timeMenu = optionsMenu->addMenu(tr("Display Dates In..."));
+        _timeMenuGroup = new QActionGroup(this);
+        _timeMenuGroup->setExclusive(true);
+        rebuildTimeZoneMenu();
 
-        QMenu *timeMenu = optionsMenu->addMenu("Display Dates In...");
-        timeMenu->addAction(utcTime);
-        timeMenu->addAction(localTime);
-
-        QActionGroup *timeZoneGroup = new QActionGroup(this);
-        timeZoneGroup->addAction(utcTime);
-        timeZoneGroup->addAction(localTime);
-
-        // UUID encoding
-        QAction *defaultEncodingAction = new QAction("Do not decode (show as is)", this);
-        defaultEncodingAction->setCheckable(true);
-        defaultEncodingAction->setChecked(AppRegistry::instance().settingsManager()->uuidEncoding() == DefaultEncoding);
-        VERIFY(connect(defaultEncodingAction, SIGNAL(triggered()), this, SLOT(setDefaultUuidEncoding())));
-
-        QAction *javaLegacyEncodingAction = new QAction("Use Java Encoding", this);
-        javaLegacyEncodingAction->setCheckable(true);
-        javaLegacyEncodingAction->setChecked(AppRegistry::instance().settingsManager()->uuidEncoding() == JavaLegacy);
-        VERIFY(connect(javaLegacyEncodingAction, SIGNAL(triggered()), this, SLOT(setJavaUuidEncoding())));
-
-        QAction *csharpLegacyEncodingAction = new QAction("Use .NET Encoding", this);
-        csharpLegacyEncodingAction->setCheckable(true);
-        csharpLegacyEncodingAction->setChecked(AppRegistry::instance().settingsManager()->uuidEncoding() == CSharpLegacy);
-        VERIFY(connect(csharpLegacyEncodingAction, SIGNAL(triggered()), this, SLOT(setCSharpUuidEncoding())));
-
-        QAction *pythonEncodingAction = new QAction("Use Python Encoding", this);
-        pythonEncodingAction->setCheckable(true);
-        pythonEncodingAction->setChecked(AppRegistry::instance().settingsManager()->uuidEncoding() == PythonLegacy);
-        VERIFY(connect(pythonEncodingAction, SIGNAL(triggered()), this, SLOT(setPythonUuidEncoding())));
-
-        QMenu *uuidMenu = optionsMenu->addMenu("Legacy UUID Encoding");
-        uuidMenu->addAction(defaultEncodingAction);
-        uuidMenu->addAction(javaLegacyEncodingAction);
-        uuidMenu->addAction(csharpLegacyEncodingAction);
-        uuidMenu->addAction(pythonEncodingAction);
+        VERIFY(connect(_timeMenu, &QMenu::aboutToShow, this, [this]() {
+            rebuildTimeZoneMenu();
+        }));
 
         // Read Autocompletion Mode
         AutocompletionMode autocompletionMode = AppRegistry::instance().settingsManager()->autocompletionMode();
@@ -415,13 +378,6 @@ namespace Robomongo
         autocompletionGroup->addAction(autocompletionNoCollectionNamesAction);
         autocompletionGroup->addAction(autocompletionNoneAction);
 
-        QAction *loadMongoRcJs = new QAction("Load .mongorc.js", this);
-        loadMongoRcJs->setCheckable(true);
-        loadMongoRcJs->setChecked(AppRegistry::instance().settingsManager()->loadMongoRcJs());
-        VERIFY(connect(loadMongoRcJs, SIGNAL(triggered()), this, SLOT(setLoadMongoRcJs())));
-        optionsMenu->addSeparator();
-        optionsMenu->addAction(loadMongoRcJs);
-
         optionsMenu->addSeparator();
 
         QAction *autoExpand = new QAction("Auto Expand First Document", this);
@@ -436,12 +392,6 @@ namespace Robomongo
         VERIFY(connect(showLineNumbers, SIGNAL(triggered()), this, SLOT(toggleLineNumbers())));
         optionsMenu->addAction(showLineNumbers);
 
-        QAction *disabelConnectionShortcuts = new QAction("Disable Connection Shortcuts", this);
-        disabelConnectionShortcuts->setCheckable(true);
-        disabelConnectionShortcuts->setChecked(AppRegistry::instance().settingsManager()->disableConnectionShortcuts());
-        VERIFY(connect(disabelConnectionShortcuts, SIGNAL(triggered()), this, SLOT(setDisableConnectionShortcuts())));
-        optionsMenu->addAction(disabelConnectionShortcuts);
-        
         QAction *autoExec = new QAction(tr("Automatically execute code in new tab"), this);
         autoExec->setCheckable(true);
         autoExec->setChecked(AppRegistry::instance().settingsManager()->autoExec());
@@ -474,16 +424,12 @@ namespace Robomongo
         optionsMenu->addAction(lockNowAction);
         _lockNowAction = lockNowAction;
 
-        QAction *preferencesAction = new QAction("Preferences", this);
+        QAction *preferencesAction = new QAction(tr("&Preferences..."), this);
+        preferencesAction->setShortcut(QKeySequence::Preferences);
+        preferencesAction->setStatusTip(tr("Open the settings (dates, encryption, AI, ...)."));
         VERIFY(connect(preferencesAction, SIGNAL(triggered()), this, SLOT(openPreferences())));
-        preferencesAction->setVisible(false);
         optionsMenu->addAction(preferencesAction);
 
-        QActionGroup *uuidEncodingGroup = new QActionGroup(this);
-        uuidEncodingGroup->addAction(defaultEncodingAction);
-        uuidEncodingGroup->addAction(javaLegacyEncodingAction);
-        uuidEncodingGroup->addAction(csharpLegacyEncodingAction);
-        uuidEncodingGroup->addAction(pythonEncodingAction);
 
     /*** Window menu ***/
         // Full screen action
@@ -654,6 +600,55 @@ namespace Robomongo
                this, SLOT(on_networkReply(QNetworkReply*))));
 
         setUnifiedTitleAndToolBarOnMac(false); // https://bugreports.qt.io/browse/QTBUG-68946
+
+        if (qgetenv("ROBO_DEBUG_HOVER") == "1") {
+            QTimer::singleShot(1200, this, [this]() {
+                for (auto *c : AppRegistry::instance().settingsManager()->connections()) {
+                    if (c->getFullAddress().rfind("localhost", 0) == 0) {
+                        Robomongo::AppRegistry::instance().app()->openServer(c,
+                            Robomongo::ConnectionPrimary);
+                        break;
+                    }
+                }
+            });
+            QTimer::singleShot(5000, this, [this]() {
+                for (auto *c : AppRegistry::instance().settingsManager()->connections()) {
+                    if (c->getFullAddress().rfind("localhost", 0) == 0) {
+                        if (auto *app = Robomongo::AppRegistry::instance().app()) {
+                            auto const &servers = app->getServers();
+                            if (!servers.empty()) {
+                                auto *db = servers.front()->findDatabaseByName("config");
+                                if (db) app->openShell(db,
+                                    QStringLiteral("db.getCollection('ct_zip').find({})"), true);
+                            }
+                        }
+                        break;
+                    }
+                }
+            });
+            QTimer::singleShot(9000, this, [this]() {
+                // Poner el cursor sobre la primera pestaña y capturar con hover.
+                auto *tabs = findChild<QTabWidget *>();
+                if (tabs) {
+                    QRect const r = tabs->tabBar()->tabRect(0);
+                    QCursor::setPos(tabs->tabBar()->mapToGlobal(r.center()));
+                    QCoreApplication::processEvents();
+                    QTimer::singleShot(400, this, [this, tabs]() {
+                        QCursor::setPos(tabs->tabBar()->mapToGlobal(
+                            tabs->tabBar()->tabRect(0).center()));
+                        QCoreApplication::processEvents();
+                        grab().save(QStringLiteral("/tmp/hover_tab.png"));
+                        qApp->quit();
+                    });
+                } else {
+                    qDebug("DBGHOVER no tabs");
+                    qApp->quit();
+                }
+            });
+        }
+
+
+
 
 
 
@@ -1061,8 +1056,11 @@ namespace Robomongo
         if (_aiAssistant)
             _aiAssistant->reloadSettings();
 
-        if (_aiDock && (result == QDialog::Accepted))
-            _aiDock->setVisible(AppRegistry::instance().settingsManager()->aiEnabled());
+        // The preferences may have changed the enabled zones / selected zone.
+        applyTimeZone(AppRegistry::instance().settingsManager()->timeZone() == Utc
+                          ? QString()
+                          : AppRegistry::instance().settingsManager()->timeZoneId());
+
     }
 
 
@@ -1108,16 +1106,67 @@ namespace Robomongo
         AppRegistry::instance().settingsManager()->save();
     }
 
+    void MainWindow::rebuildTimeZoneMenu()
+    {
+        if (!_timeMenu)
+            return;
+
+        _timeMenu->clear();
+        for (auto *action : _timeMenuGroup->actions()) {
+            _timeMenuGroup->removeAction(action);
+            action->deleteLater();
+        }
+
+        SettingsManager const *settings = AppRegistry::instance().settingsManager();
+        bool const utcSelected = settings->timeZone() == Utc;
+
+        auto *utcAction = new QAction(tr("UTC"), _timeMenu);
+        utcAction->setCheckable(true);
+        utcAction->setChecked(utcSelected);
+        VERIFY(connect(utcAction, &QAction::triggered, this, [this]() { applyTimeZone(QString()); }));
+        _timeMenuGroup->addAction(utcAction);
+        _timeMenu->addAction(utcAction);
+
+        QStringList const zones = settings->timeZoneOptions();
+        if (!zones.isEmpty())
+            _timeMenu->addSeparator();
+
+        for (auto const &zoneId : zones) {
+            auto *action = new QAction(zoneId, _timeMenu);
+            action->setCheckable(true);
+            action->setChecked(!utcSelected && settings->timeZoneId() == zoneId);
+            VERIFY(connect(action, &QAction::triggered, this, [this, zoneId]() {
+                applyTimeZone(zoneId);
+            }));
+            _timeMenuGroup->addAction(action);
+            _timeMenu->addAction(action);
+        }
+    }
+
+    void MainWindow::applyTimeZone(const QString &zoneId)
+    {
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+
+        if (zoneId.isEmpty()) {
+            settings->setTimeZone(Utc);
+            DateDisplay::setZoneId(QString());
+        } else {
+            settings->setTimeZone(LocalTime);
+            settings->setTimeZoneId(zoneId);
+            DateDisplay::setZoneId(zoneId);
+        }
+
+        settings->save();
+    }
+
     void MainWindow::setUtcTimeZone()
     {
-        AppRegistry::instance().settingsManager()->setTimeZone(Utc);
-        AppRegistry::instance().settingsManager()->save();
+        applyTimeZone(QString());
     }
 
     void MainWindow::setLocalTimeZone()
     {
-        AppRegistry::instance().settingsManager()->setTimeZone(LocalTime);
-        AppRegistry::instance().settingsManager()->save();
+        applyTimeZone(AppRegistry::instance().settingsManager()->timeZoneId());
     }
 
     void MainWindow::setDisableConnectionShortcuts()
@@ -1126,13 +1175,6 @@ namespace Robomongo
         AppRegistry::instance().settingsManager()->setDisableConnectionShortcuts(send->isChecked());
         AppRegistry::instance().settingsManager()->save();
         updateConnectionsMenu();
-    }
-
-    void MainWindow::setLoadMongoRcJs()
-    {
-        QAction *send = qobject_cast<QAction*>(sender());
-        AppRegistry::instance().settingsManager()->setLoadMongoRcJs(send->isChecked());
-        AppRegistry::instance().settingsManager()->save();
     }
 
     void MainWindow::toggleLogs(bool show)
@@ -1329,7 +1371,15 @@ namespace Robomongo
         _aiDock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);
         _aiDock->setMinimumWidth(340);
 
+        // Robot face, set on the action so the vertical button (which uses
+        // setDefaultAction) and the menu entry both show it.
+        QIcon aiIcon;
+        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_24.png"), QSize(24, 24));
+        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_48.png"), QSize(48, 48));
+        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_96.png"), QSize(96, 96));
+
         QAction *aiAction = _aiDock->toggleViewAction();
+        aiAction->setIcon(aiIcon);
         aiAction->setText(QString("&AI Assistant"));
         aiAction->setShortcut(QKeySequence(Qt::CTRL + Qt::ALT + Qt::Key_A));
         aiAction->setStatusTip(QString("Show/hide the AI Assistant panel."));
@@ -1349,11 +1399,7 @@ namespace Robomongo
         aiToggle->setObjectName(QStringLiteral("aiAssistantToggle"));
         aiToggle->setToolTip(tr("Show/hide the AI Assistant panel"));
 
-        // Material Symbols "smart_toy" robot face, rasterized at 1x/2x/4x.
-        QIcon aiIcon;
-        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_24.png"), QSize(24, 24));
-        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_48.png"), QSize(48, 48));
-        aiIcon.addFile(QStringLiteral(":/robomongo/icons/smart_toy_96.png"), QSize(96, 96));
+        // Reuses the icon created above (shared with the menu action).
         aiToggle->setIcon(aiIcon);
         aiToggle->setIconSize(QSize(24, 24));
         aiToggle->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -1379,7 +1425,10 @@ namespace Robomongo
 
         VERIFY(connect(aiAction, &QAction::toggled, aiToggle, &QToolButton::setChecked));
 
-        _aiDock->setVisible(AppRegistry::instance().settingsManager()->aiEnabled());
+        // Siempre oculto al iniciar: se abre con el botón del robot, el menú o el atajo.
+        _aiDock->hide();
+
+
 
         LogWidget *log = new LogWidget(this);        
         VERIFY(connect(&Logger::instance(), SIGNAL(printed(const QString&, mongo::logger::LogSeverity)), 

@@ -16,6 +16,7 @@ set(SOURCES
     core/utils/Logger.cpp
     core/HexUtils.cpp
     core/utils/BsonUtils.cpp
+    core/utils/DateDisplay.cpp
     core/settings/CredentialSettings.cpp
     core/settings/ConnectionSettings.cpp
     core/Event.cpp
@@ -59,6 +60,7 @@ set(SOURCES
     core/mongodb/ReplicaSet.cpp
     core/settings/SettingsManager.cpp
     core/ai/AiConversation.cpp
+    core/shell/ShellRc.cpp
     core/vault/Vault.cpp
     core/vault/ConnectionsBackup.cpp
     core/vault/VaultSession.cpp

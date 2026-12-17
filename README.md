@@ -1,4 +1,4 @@
-# robomongo 2.2.0
+# robomongo 2.3.0
 
 [![build-linux](https://github.com/hector-avila/robomongo/actions/workflows/build-linux.yml/badge.svg)](https://github.com/hector-avila/robomongo/actions/workflows/build-linux.yml)
 
@@ -8,7 +8,7 @@ The main goal of this fork is compatibility without turning the app into a heavy
 
 ## What Changed
 
-- Rebranded the app as **robomongo 2.2.0**.
+- Rebranded the app as **robomongo 2.3.0**.
 - Added a native macOS ARM64 build path.
 - Rebuilt the embedded Robo Mongo shell/client 4.2 for current macOS ARM machines.
 - Added a modern `mongocxx` driver path for compatibility probing and modern-server operations.

@@ -27,6 +27,7 @@ namespace Robomongo
             static const QString SettingsFormat;
             static const QString ConversationsFormat;
             static const QString BackupFormat;
+            static const QString ShellScriptFormat;
 
             static const QString EnvelopeFormat;
             static constexpr int EnvelopeVersion = 1;

@@ -4,7 +4,9 @@
 #include <QSystemTrayIcon>
 
 QT_BEGIN_NAMESPACE
+class QActionGroup;
 class QLabel;
+class QMenu;
 class QToolBar;
 class QDockWidget;
 class QToolButton;
@@ -61,6 +63,8 @@ namespace Robomongo
         void startAutoLockTimer();
 
         /** Opens the connections dialog at the end of the startup sequence. */
+
+        /** Opens the connections dialog at the end of the startup sequence. */
         void openStartupConnections();
         void toggleOrientation();
         void enterTextMode();
@@ -92,7 +96,6 @@ namespace Robomongo
         void setShellAutocompletionAll();
         void setShellAutocompletionNoCollectionNames();
         void setShellAutocompletionNone();
-        void setLoadMongoRcJs();
         void setDisableConnectionShortcuts();
 
         void toggleLogs(bool show);
@@ -114,6 +117,12 @@ namespace Robomongo
     private Q_SLOTS:
         void updateMenus();
         void setUtcTimeZone();
+
+        /** Rebuilds "Display Dates In..." from the enabled zones. */
+        void rebuildTimeZoneMenu();
+
+        /** Selects UTC (empty id) or an IANA zone and persists it. */
+        void applyTimeZone(const QString &zoneId);
         void setLocalTimeZone();
         void openPreferences();
 
@@ -148,11 +157,13 @@ namespace Robomongo
         void adjustUpdatesBarHeight();
 
         QDockWidget *_logDock;
-        QDockWidget *_aiDock;
+        QDockWidget *_aiDock = nullptr;
+        QActionGroup *_timeMenuGroup = nullptr;
+        QMenu *_timeMenu = nullptr;
         LockOverlay *_lockOverlay;
         QTimer *_autoLockTimer;
         bool _autoLockActive;
-        AiAssistantWidget *_aiAssistant;
+        AiAssistantWidget *_aiAssistant = nullptr;
 
         WorkAreaTabWidget *_workArea;
 

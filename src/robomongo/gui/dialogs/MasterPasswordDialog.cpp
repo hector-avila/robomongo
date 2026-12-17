@@ -1,6 +1,8 @@
 #include "robomongo/gui/dialogs/MasterPasswordDialog.h"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QGroupBox>
 #include <QRegExp>
 #include <QDialogButtonBox>
 #include <QFile>
@@ -11,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "robomongo/core/settings/SettingsPaths.h"
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/vault/Vault.h"
 #include "robomongo/core/vault/VaultSession.h"
 #include "robomongo/core/utils/QtUtils.h"
@@ -82,7 +85,8 @@ namespace Robomongo
         _acceptButton(nullptr),
         _confirmEdit(nullptr),
         _autoLockCombo(nullptr),
-        _strengthLabel(nullptr)
+        _strengthLabel(nullptr),
+        _legacyScriptsLabel(nullptr)
     {
         setWindowTitle(_mode == Create
             ? tr("Protect your stored data")
@@ -126,6 +130,39 @@ namespace Robomongo
             _strengthLabel = new QLabel(this);
             _strengthLabel->setStyleSheet(QStringLiteral("color: palette(mid);"));
             layout->addWidget(_strengthLabel);
+        }
+
+        if (_mode == Create) {
+            auto const legacy = ShellRc::legacyFiles();
+            if (!legacy.isEmpty()) {
+                auto *group = new QGroupBox(tr("Shell scripts found"), this);
+                auto *groupLayout = new QVBoxLayout(group);
+
+                _legacyScriptsLabel = new QLabel(tr(
+                    "Import them into <code>%1</code>? They will be stored encrypted "
+                    "with the master password, and the originals are left untouched. "
+                    "This is offered only once.").arg(ShellRc::plainPath().toHtmlEscaped()),
+                    group);
+                _legacyScriptsLabel->setWordWrap(true);
+                groupLayout->addWidget(_legacyScriptsLabel);
+
+                for (auto const &file : legacy) {
+                    QString label = tr("%1  (%2 lines, %3 bytes)")
+                        .arg(file.path, QString::number(file.lines), QString::number(file.bytes));
+                    if (file.empty)
+                        label = tr("%1  (empty)").arg(file.path);
+
+                    auto *check = new QCheckBox(label, group);
+                    check->setProperty("legacyPath", file.path);
+                    check->setChecked(!file.empty);
+                    check->setEnabled(!file.empty);   // vacíos: sólo informativo
+                    groupLayout->addWidget(check);
+
+                    _legacyScriptChecks.append(check);
+                }
+
+                layout->addWidget(group);
+            }
         }
 
         auto *warning = new QLabel(tr(
@@ -183,6 +220,16 @@ namespace Robomongo
         _errorLabel->setVisible(!text.isEmpty());
     }
 
+    QStringList MasterPasswordDialog::selectedLegacyScripts() const
+    {
+        QStringList selected;
+        for (auto *check : _legacyScriptChecks) {
+            if (check->isChecked() && check->isEnabled())
+                selected << check->property("legacyPath").toString();
+        }
+        return selected;
+    }
+
     QString MasterPasswordDialog::password() const
     {
         return _passwordEdit->text();
@@ -209,6 +256,14 @@ namespace Robomongo
 
         if (_acceptButton)
             _acceptButton->setEnabled(valid);
+
+        // La importación sólo se puede elegir con una contraseña válida.
+        for (auto *check : _legacyScriptChecks) {
+            if (!check->property("legacyPath").toString().isEmpty())
+                check->setEnabled(valid && check->text().indexOf(tr("(empty)")) < 0);
+        }
+        if (_legacyScriptsLabel)
+            _legacyScriptsLabel->setEnabled(valid);
     }
 
     bool MasterPasswordDialog::unlockVault(QWidget *parent, QByteArray *key,
@@ -251,7 +306,8 @@ namespace Robomongo
 
     bool MasterPasswordDialog::promptCreate(QWidget *parent, const QString &migratedFrom,
                                             const QString &details, QByteArray *key,
-                                            QByteArray *salt, int *autoLockMinutes)
+                                            QByteArray *salt, int *autoLockMinutes,
+                                            QStringList *legacyScripts)
     {
         MasterPasswordDialog dialog(MasterPasswordDialog::Create, parent);
 
@@ -293,6 +349,9 @@ namespace Robomongo
 
         if (autoLockMinutes)
             *autoLockMinutes = dialog.autoLockMinutes();
+
+        if (legacyScripts)
+            *legacyScripts = dialog.selectedLegacyScripts();
 
         return true;
     }

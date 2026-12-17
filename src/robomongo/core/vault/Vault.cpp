@@ -19,6 +19,7 @@ namespace Robomongo
         const QString Vault::SettingsFormat = QStringLiteral("robomongo-vault");
         const QString Vault::ConversationsFormat = QStringLiteral("robomongo-conversation");
         const QString Vault::BackupFormat = QStringLiteral("robomongo-backup");
+        const QString Vault::ShellScriptFormat = QStringLiteral("robomongo-shellscript");
         const QString Vault::EnvelopeFormat = QStringLiteral("robomongo-crypto-envelope");
 
         namespace

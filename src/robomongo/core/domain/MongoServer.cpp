@@ -310,7 +310,6 @@ namespace Robomongo {
     void MongoServer::runWorkerThread() 
     {
         _worker = new MongoWorker(_connSettings->clone(),
-                                  AppRegistry::instance().settingsManager()->loadMongoRcJs(),
                                   AppRegistry::instance().settingsManager()->batchSize(),
                                   AppRegistry::instance().settingsManager()->mongoTimeoutSec(),
                                   AppRegistry::instance().settingsManager()->shellTimeoutSec());

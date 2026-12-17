@@ -31,6 +31,7 @@
 #include "robomongo/core/settings/ConnectionSettings.h"
 #include "robomongo/core/settings/CredentialSettings.h"
 #include "robomongo/core/domain/MongoDocument.h"
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/utils/Logger.h"
 #include "robomongo/core/utils/QtUtils.h"
 
@@ -69,7 +70,21 @@ namespace Robomongo
     {
     }
 
-    void ScriptEngine::init(bool isLoadMongoRcJs, const std::string& serverAddr, const std::string& dbName)
+    void ScriptEngine::logMessage(LogEvent::LogLevel const& level, std::string const& message)
+    {
+        // From the worker thread LOG_MSG does not reach the Logs panel, so the
+        // owner (MongoWorker) is used as the sender of a LogEvent.
+        if (_logSender)
+            sendLog(_logSender, level, message, false);
+        else
+            LOG_MSG(message, level == LogEvent::RBM_ERROR
+                                  ? mongo::logger::LogSeverity::Error()
+                                  : (level == LogEvent::RBM_WARN
+                                         ? mongo::logger::LogSeverity::Warning()
+                                         : mongo::logger::LogSeverity::Info()));
+    }
+
+    void ScriptEngine::init(const std::string& serverAddr, const std::string& dbName)
     {
         QMutexLocker lock(&_mutex);
 
@@ -106,18 +121,33 @@ namespace Robomongo
             _scope.reset(mongo::getGlobalScriptEngine()->newScope());
             _engine = mongo::getGlobalScriptEngine();
 
-            // Load '.mongorc.js' from user's home directory
-            if (isLoadMongoRcJs) {
-                QString mongorcPath = QString("%1/.mongorc.js").arg(QDir::homePath());
-                if (QFile::exists(mongorcPath)) {
-                    _scope->execFile(QtUtils::toStdString(mongorcPath), false, false);
-                }
-            }
+            // Robo-specific startup script (~/.robomongo/rc.js, encrypted when a
+            // master password is configured; legacy ~/.robomongorc.js as fallback).
+            QString scriptError;
+            QByteArray const script = ShellRc::read(&scriptError);
+            if (!script.isEmpty()) {
+                // The shell reports errors by returning false and appending the
+                // message to the "__logs" stream, which is what the shell uses for
+                // user script output.
+                _scope->exec("__logs.str('');", "(clearLogs)", false, false, false);
+                bool const ok = _scope->exec(
+                    QtUtils::toStdString(QString::fromUtf8(script)),
+                    "(" + QtUtils::toStdString(ShellRc::fileName()) + ")",
+                    false, false, false);
 
-            // Load '.robomongorc.js'
-            QString robomongorcPath = QString("%1/.robomongorc.js").arg(QDir::homePath());
-            if (QFile::exists(robomongorcPath)) {
-                _scope->execFile(QtUtils::toStdString(robomongorcPath), false, false);
+                if (ok) {
+                    logMessage(LogEvent::RBM_INFO,
+                        "Shell startup script loaded: " + QtUtils::toStdString(ShellRc::fileName()));
+                } else {
+                    std::string detail = getString("__logs");
+                    if (detail.empty() || detail == "undefined")
+                        detail = "syntax or runtime error (check the file in "
+                                 "Preferences > Shell script)";
+                    logMessage(LogEvent::RBM_ERROR,
+                        "Shell startup script error: " + detail);
+                }
+            } else if (!scriptError.isEmpty()) {
+                logMessage(LogEvent::RBM_ERROR, scriptError.toStdString());
             }
             _failedScope = false;
         }

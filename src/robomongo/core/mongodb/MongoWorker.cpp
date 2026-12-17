@@ -36,11 +36,10 @@ namespace Robomongo
     std::string const APP_VERSION = PROJECT_VERSION;
     std::string const APP_NAME_VERSION { "robomongo-" + APP_VERSION };
 
-    MongoWorker::MongoWorker(ConnectionSettings *connection, bool isLoadMongoRcJs, int batchSize,
+    MongoWorker::MongoWorker(ConnectionSettings *connection, int batchSize,
                              double mongoTimeoutSec, int shellTimeoutSec, QObject *parent) 
         : QObject(parent),
         _scriptEngine(nullptr),
-        _isLoadMongoRcJs(isLoadMongoRcJs),
         _batchSize(batchSize),
         _timerId(-1),
         _dbAutocompleteCacheTimerId(-1),
@@ -116,7 +115,8 @@ namespace Robomongo
     {        
         try {
             _scriptEngine.reset(new ScriptEngine(_connSettings, _shellTimeoutSec));
-            _scriptEngine->init(_isLoadMongoRcJs);
+            _scriptEngine->setLogSender(this);
+            _scriptEngine->init();
             _scriptEngine->use(_connSettings->defaultDatabase());
             _scriptEngine->setBatchSize(_batchSize);
             constexpr int PING_INTERVAL_MSEC { 60 * 1000 };  // 60 seconds
@@ -906,7 +906,7 @@ namespace Robomongo
             // was re-executed
             if (_scriptEngine->failedScope()) {
                 try {
-                    _scriptEngine->init(_isLoadMongoRcJs);
+                    _scriptEngine->init();
                 }
                 catch (std::exception const& ex) {
                     sendLog(this, LogEvent::RBM_ERROR, 
@@ -1403,7 +1403,7 @@ namespace Robomongo
             if (!dbclientTemp->connect(node, APP_NAME_VERSION).isOK())
                 return "";
 
-            _scriptEngine->init(_isLoadMongoRcJs, node.toString());
+            _scriptEngine->init(node.toString());
             MongoShellExecResult const& result = _scriptEngine->exec("rs.status()", "");
             if (!result.results().empty()) {
                 auto const& resultDocs = result.results().front().documents();

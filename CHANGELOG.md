@@ -1,6 +1,29 @@
 Download latest version:
 https://github.com/hector-avila/robomongo/releases
 
+robomongo 2.3.0
+  New Features:
+  - Shell startup script (rc.js): single script in ~/.robomongo, editable from
+    Preferences, encrypted with the master password, included in backups, and
+    .mongorc.js is no longer loaded separately
+  - Import of legacy shell scripts (~/.mongorc.js, ~/.robomongorc.js) offered
+    once when the master password is created, or manually from the preferences
+  - ~/.robomongo is restricted to the owner (0700) and sensitive files to 0600
+  - Preferences is reachable from Options, with tabs (General, AI Assistant,
+    Security, Shell script)
+  - Time zones: pick in the preferences which zones appear in
+    Options -> Display Dates In; the menu shows UTC plus the enabled zones
+  - Connections dialog: icon-only actions, backup buttons visible
+  Fixes:
+  - The AI Assistant panel starts hidden (open it with the robot button)
+  - Tab close buttons keep a fixed size on hover, so the tab label no longer
+    jumps or looks like the icon appears out of nowhere
+  - Dates are rendered with the correct offset for the selected zone
+    (including daylight saving transitions)
+  - Shell script errors are reported in the log instead of failing silently
+  Other:
+  - Documented the shell startup script in docs/SHELL_RC.md
+
 robomongo 2.2.0
   New Features:
   - Master password: the whole catalog, the credentials and the saved AI

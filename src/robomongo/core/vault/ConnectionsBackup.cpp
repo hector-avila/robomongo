@@ -9,6 +9,7 @@
 #include "robomongo/core/ai/AiConversation.h"
 #include "robomongo/core/settings/ConnectionSettings.h"
 #include "robomongo/core/settings/SettingsManager.h"
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/utils/QtUtils.h"
 #include "robomongo/core/vault/Vault.h"
 #include "robomongo/utils/RoboCrypt.h"
@@ -95,6 +96,7 @@ namespace Robomongo
                           const QString &conversationsDirectory,
                           bool includePasswords,
                           bool includeConversations,
+                          bool includeShellScript,
                           const QString &passphrase,
                           QString *error)
         {
@@ -158,6 +160,12 @@ namespace Robomongo
                 root.insert(QStringLiteral("conversations"), conversations);
             }
 
+            if (includeShellScript) {
+                QByteArray const script = ShellRc::read(nullptr);
+                if (!script.isEmpty())
+                    root.insert(QStringLiteral("shellScript"), QString::fromUtf8(script));
+            }
+
             return vault::Vault::sealWithPassword(
                 passphrase,
                 QJsonDocument(root).toJson(QJsonDocument::Compact),
@@ -201,6 +209,10 @@ namespace Robomongo
 
             for (auto const &value : root.value(QStringLiteral("conversations")).toArray())
                 result.conversations.append(value.toObject().toVariantMap());
+
+            QJsonValue const script = root.value(QStringLiteral("shellScript"));
+            if (script.isString())
+                result.shellScript = script.toString().toUtf8();
 
             if (contents)
                 *contents = result;

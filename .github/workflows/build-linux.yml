@@ -19,6 +19,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The default GITHUB_TOKEN is read-only, so creating the Release fails with
+# "Resource not accessible by integration" (403). The release step needs
+# contents: write. Everything else keeps the default scopes.
+permissions:
+  contents: write
+
 concurrency:
   group: build-linux-${{ github.ref }}
   cancel-in-progress: true

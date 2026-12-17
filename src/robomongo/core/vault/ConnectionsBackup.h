@@ -19,6 +19,9 @@ namespace Robomongo
             QList<QVariantMap> connections;
             QList<QVariantMap> conversations;
 
+            /** Shell startup script (rc.js), empty when not included. */
+            QByteArray shellScript;
+
             QString createdAt;
             bool includesPasswords = false;
         };
@@ -38,6 +41,7 @@ namespace Robomongo
                           const QString &conversationsDirectory,
                           bool includePasswords,
                           bool includeConversations,
+                          bool includeShellScript,
                           const QString &passphrase,
                           QString *error = nullptr);
 

@@ -99,6 +99,36 @@ mongocxx with `vcpkg`, and expects a shell checkout passed through the
 `shell_dir` input (the workflow warns and skips the build otherwise). Treat it as
 a starting point: the MSVC runtime must match the shell objects.
 
+## Releasing
+
+On a `v*` tag the tarball is attached to the GitHub Release by
+`softprops/action-gh-release`. Two things are required:
+
+1. **`permissions: contents: write`** in the workflow (already declared). The
+   default `GITHUB_TOKEN` is read-only and without it the step fails with:
+
+   ```
+   GitHub release failed with status: 403
+   {"message":"Resource not accessible by integration"}
+   ```
+
+2. If the repository/organisation restricts it, allow write access in
+   **Settings → Actions → General → Workflow permissions** ("Read and write
+   permissions").
+
+```bash
+git tag -a v2.3.0 -m "robomongo 2.3.0"
+git push origin v2.3.0        # builds and publishes the release
+```
+
+Note: a tag runs the workflow **as it is at that commit**. If a tag was created
+before a workflow fix, re-tag it after the fix:
+
+```bash
+git push --delete origin v2.2.0   # remove the tag pushed before the fix
+git tag -d v2.2.0
+```
+
 ## Running the same steps locally
 
 ```bash

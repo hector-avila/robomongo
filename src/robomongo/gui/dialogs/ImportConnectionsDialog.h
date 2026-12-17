@@ -57,12 +57,14 @@ namespace Robomongo
         QLineEdit *_passphraseEdit;
         QCheckBox *_showPasswordsCheckBox;
         QCheckBox *_importConversationsCheckBox;
+        QCheckBox *_importShellScriptCheckBox;
         QLabel *_statusLabel;
         QPushButton *_loadButton;
         QPushButton *_applyButton;
         QTreeWidget *_tree;
 
         bool _applied;
+        QByteArray _pendingShellScript;
         QJsonArray _conversations;
         QList<ImportedEntry> _entries;
     };

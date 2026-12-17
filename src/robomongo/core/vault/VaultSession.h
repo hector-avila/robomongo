@@ -29,6 +29,9 @@ namespace Robomongo
         /** Subkey for the AI conversations, derived once per unlock. */
         QByteArray conversationKey();
 
+        /** Subkey for the shell startup script (rc.js). */
+        QByteArray shellScriptKey();
+
         void setUnlockedKey(const QByteArray &key, const QByteArray &salt = QByteArray());
 
         /** scrypt salt that must be stored in the vault header when saving. */
@@ -47,6 +50,7 @@ namespace Robomongo
         QByteArray _key;
         QByteArray _salt;
         QByteArray _conversationKey;
+        QByteArray _shellScriptKey;
         QByteArray _settingsPlaintext;
     };
 }

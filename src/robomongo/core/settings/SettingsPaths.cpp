@@ -158,14 +158,37 @@ namespace Robomongo
         return QFileInfo(vaultFile()).isFile() && QFileInfo(vaultFile()).size() > 0;
     }
 
+    void SettingsPaths::hardenFile(const QString &path)
+    {
+#ifndef Q_OS_WIN
+        // Owner read/write only: the vault, the key and the shell script are
+        // sensitive. Windows relies on the user profile ACLs instead.
+        QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner);
+#else
+        Q_UNUSED(path);
+#endif
+    }
+
     bool SettingsPaths::ensureHome(QString *error)
     {
         bool ok = QDir().mkpath(home());
+
+#ifndef Q_OS_WIN
+        // 0700: nobody else can list or read the data directory.
+        QFile::setPermissions(home(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+#endif
+
         ok = QDir().mkpath(conversationsDir()) && ok;
         ok = QDir().mkpath(cacheDir()) && ok;
 
         if (!ok && error)
             *error = QStringLiteral("Could not create %1").arg(home());
+
+        // Tighten the permissions of already existing sensitive files.
+        for (auto const &path : { vaultFile(), jsonFile(), keyFile() }) {
+            if (QFileInfo(path).isFile())
+                hardenFile(path);
+        }
 
         return ok;
     }

@@ -5,6 +5,7 @@
 #include <QString>
 
 QT_BEGIN_NAMESPACE
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -52,13 +53,19 @@ namespace Robomongo
                                 QByteArray *plaintext);
 
         /**
+         * @brief Legacy shell scripts the user can import (checkbox per file).
+         */
+        QStringList selectedLegacyScripts() const;
+
+        /**
          * @brief Shows the "protect your data" screen after an import.
          * @param migratedFrom legacy directory (informational), may be empty.
          * @return true when the user created a master password.
          */
         static bool promptCreate(QWidget *parent, const QString &migratedFrom,
                                  const QString &details, QByteArray *key,
-                                 QByteArray *salt, int *autoLockMinutes);
+                                 QByteArray *salt, int *autoLockMinutes,
+                                 QStringList *legacyScripts = nullptr);
 
         /**
          * @brief Asks for the current master password (authorisation step).
@@ -79,5 +86,9 @@ namespace Robomongo
         QLineEdit *_confirmEdit;
         QComboBox *_autoLockCombo;
         QLabel *_strengthLabel;
+
+        // Importación de scripts legacy (sólo en modo Create)
+        QList<QCheckBox *> _legacyScriptChecks;
+        QLabel *_legacyScriptsLabel;
     };
 }

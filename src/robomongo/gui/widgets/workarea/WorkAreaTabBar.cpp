@@ -155,13 +155,15 @@ namespace Robomongo
             #else      
                 "image: url(:/robomongo/icons/close_2_16x16.png);"
             #endif      
-                "width: 10px;"
-                "height: 10px;"
+                "width: 12px;"
+                "height: 12px;"
             "}"
+            // El tamaño no cambia al pasar el mouse: si crece, empuja el texto
+            // de la pestaña y el icono parece "aparecer" de la nada.
             "QTabBar::close-button:hover { "
                   "image: url(:/robomongo/icons/close_hover_16x16.png);"
-                  "width: 15px;"
-                  "height: 15px;"
+                  "width: 12px;"
+                  "height: 12px;"
             "}"
             "QTabBar::tab {"
                 "background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,"

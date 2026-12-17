@@ -1,4 +1,5 @@
 #include "robomongo/core/utils/BsonUtils.h"
+#include "robomongo/core/utils/DateDisplay.h"
 
 #include <mongo/client/dbclient_base.h>
 //#include <mongo/bson/bsonobjiterator.h>
@@ -288,7 +289,7 @@ namespace Robomongo
                         boost::posix_time::ptime epoch(boost::gregorian::date(1970, 1, 1));
                         boost::posix_time::time_duration diff = boost::posix_time::millisec(ms);
                         boost::posix_time::ptime time = epoch + diff;
-                        std::string timestr = miutil::isotimeString(time, true, timeFormat == LocalTime);
+                        std::string timestr = DateDisplay::iso(time, true, timeFormat == LocalTime);
                         s << '"' << timestr << '"';
                     }
                     else
@@ -659,7 +660,7 @@ namespace Robomongo
 
                     std::string date;
                     if (isSupportedDate)
-                        date = miutil::isotimeString(time, false, tz == LocalTime);
+                        date = DateDisplay::iso(time, false, tz == LocalTime);
                     else
                         date = boost::lexical_cast<std::string>(ms);
 

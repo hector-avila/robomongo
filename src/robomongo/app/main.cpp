@@ -19,10 +19,13 @@
 
 #include "robomongo/core/AppRegistry.h"
 #include "robomongo/core/settings/SettingsManager.h"
+#include "robomongo/core/utils/DateDisplay.h"
 #include "robomongo/core/utils/Logger.h"       
 #include "robomongo/gui/MainWindow.h"
 #include "robomongo/core/settings/SettingsPaths.h"
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/settings/SettingsManager.h"
+#include "robomongo/core/utils/DateDisplay.h"
 #include "robomongo/core/vault/Vault.h"
 #include "robomongo/core/vault/VaultSession.h"
 #include "robomongo/gui/dialogs/MasterPasswordDialog.h"
@@ -122,6 +125,16 @@ int main(int argc, char *argv[], char** envp)
         }
     }
 
+    // Make sure the data directory exists and its permissions are tight
+    // (0700 for the directory, 0600 for the sensitive files).
+    {
+        QString homeError;
+        Robomongo::SettingsPaths::ensureHome(&homeError);
+        if (!homeError.isEmpty())
+            QMessageBox::warning(nullptr, QStringLiteral(PROJECT_NAME_TITLE), homeError);
+    }
+    Robomongo::ShellRc::hardenExisting();
+
     // The credential obfuscation key lives next to the new catalog.
     Robomongo::RoboCrypt::setKeyFilePath(Robomongo::SettingsPaths::keyFile());
 
@@ -169,6 +182,11 @@ int main(int argc, char *argv[], char** envp)
         settings->save();
     }
 
+    // Dates are rendered in UTC or in the zone selected in the menu.
+    Robomongo::DateDisplay::setZoneId(settings->timeZone() == Robomongo::Utc
+                                          ? QString()
+                                          : settings->timeZoneId());
+
     // Init GUI style
     Robomongo::AppStyleUtils::initStyle();
 
@@ -196,10 +214,16 @@ int main(int argc, char *argv[], char** envp)
         QByteArray key;
         QByteArray salt;
         int autoLock = 0;
+        QStringList legacyScripts;
 
-        if (Robomongo::MasterPasswordDialog::promptCreate(&mainWindow,
-                migration.migrated ? migration.sourceDirectory : QString(),
-                details, &key, &salt, &autoLock)) {
+        bool const created = Robomongo::MasterPasswordDialog::promptCreate(&mainWindow,
+            migration.migrated ? migration.sourceDirectory : QString(),
+            details, &key, &salt, &autoLock, &legacyScripts);
+
+        // The shell-script import is offered only once.
+        settings->setShellScriptImportAsked(true);
+
+        if (created) {
             settings->setAutoLockMinutes(autoLock);
 
             QString error;
@@ -207,13 +231,34 @@ int main(int argc, char *argv[], char** envp)
                 QMessageBox::warning(&mainWindow, QObject::tr("Master password"),
                     QObject::tr("The data could not be encrypted: %1").arg(error));
             } else {
+                // Import the selected legacy scripts, now encrypted with the key.
+                if (!legacyScripts.isEmpty()) {
+                    QByteArray const current = Robomongo::ShellRc::read(nullptr);
+                    QByteArray const combined =
+                        Robomongo::ShellRc::combineForImport(legacyScripts, current);
+
+                    QString importError;
+                    if (!Robomongo::ShellRc::write(combined, &importError)) {
+                        QMessageBox::warning(&mainWindow, QObject::tr("Shell scripts"),
+                            QObject::tr("The scripts could not be imported: %1").arg(importError));
+                    }
+                }
                 mainWindow.startAutoLockTimer();
             }
             Robomongo::vault::Vault::cleanse(key);
         } else {
             settings->setMasterPasswordPromptSkipped(true);
-            settings->save();
+
+            if (!Robomongo::ShellRc::legacyFiles().isEmpty()) {
+                // Point A: explicar que no se volverá a preguntar.
+                QMessageBox::information(&mainWindow, QObject::tr("Shell scripts"),
+                    QObject::tr("The shell scripts found on this computer were not imported.\n\n"
+                                "For security they will not be imported automatically again. "
+                                "Once you set a master password you can import them from "
+                                "Preferences \u2192 Shell script."));
+            }
         }
+        settings->save();
     }
 
     if (encrypted)

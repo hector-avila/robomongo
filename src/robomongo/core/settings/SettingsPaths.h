@@ -82,8 +82,15 @@ namespace Robomongo
 
         /**
          * @brief Creates ~/.robomongo (and its subdirectories) if needed.
+         *
+         * The directory is restricted to the owner (0700).
          */
         static bool ensureHome(QString *error = nullptr);
+
+        /**
+         * @brief Restricts a sensitive file to its owner (0600). No-op on Windows.
+         */
+        static void hardenFile(const QString &path);
 
         /**
          * @brief Copies the detected legacy data into ~/.robomongo.

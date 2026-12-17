@@ -24,6 +24,7 @@
 #include "robomongo/core/settings/ConnectionSettings.h"
 #include "robomongo/core/settings/SettingsManager.h"
 #include "robomongo/core/settings/SettingsPaths.h"
+#include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/vault/ConnectionsBackup.h"
 #include "robomongo/core/vault/Vault.h"
 #include "robomongo/core/utils/QtUtils.h"
@@ -38,6 +39,7 @@ namespace Robomongo
         _confirmEdit(nullptr),
         _includePasswordsCheckBox(nullptr),
         _includeConversationsCheckBox(nullptr),
+        _includeShellScriptCheckBox(nullptr),
         _statusLabel(nullptr),
         _exportButton(nullptr)
     {
@@ -88,6 +90,13 @@ namespace Robomongo
         _includeConversationsCheckBox = new QCheckBox(
             tr("Include saved AI conversations"), this);
         layout->addWidget(_includeConversationsCheckBox);
+
+        _includeShellScriptCheckBox = new QCheckBox(
+            tr("Include the shell startup script (rc.js)"), this);
+        _includeShellScriptCheckBox->setToolTip(tr(
+            "The script is stored encrypted inside the backup, like the rest of the data."));
+        _includeShellScriptCheckBox->setEnabled(ShellRc::exists());
+        layout->addWidget(_includeShellScriptCheckBox);
 
         auto *warning = new QLabel(tr(
             "Anyone with this file and the passphrase can read the exported credentials."), this);
@@ -152,6 +161,7 @@ namespace Robomongo
             SettingsPaths::conversationsDir(),
             _includePasswordsCheckBox->isChecked(),
             _includeConversationsCheckBox->isChecked(),
+            _includeShellScriptCheckBox->isChecked(),
             _passphraseEdit->text(),
             &error);
 

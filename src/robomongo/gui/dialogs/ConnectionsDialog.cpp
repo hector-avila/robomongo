@@ -1,6 +1,7 @@
 #include "robomongo/gui/dialogs/ConnectionsDialog.h"
 
 #include <QPushButton>
+#include <QToolButton>
 #include <QHBoxLayout>
 #include <QAction>
 #include <QMessageBox>
@@ -124,22 +125,37 @@ namespace Robomongo
         // Remove help button (?)
         setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
-        QAction *addAction = new QAction("&Add...", this);
+        QIcon const editIcon = QIcon::fromTheme(QStringLiteral("document-edit"),
+            qApp->style()->standardIcon(QStyle::SP_FileDialogInfoView));
+        QIcon const cloneIcon = QIcon::fromTheme(QStringLiteral("edit-copy"),
+            qApp->style()->standardIcon(QStyle::SP_FileIcon));
+        QIcon const removeIcon(QStringLiteral(":/robomongo/icons/delete.png"));
+        // Save/open read far better than the export/import arrows at 20 px.
+        QIcon const exportIcon = GuiRegistry::instance().saveIcon();
+        QIcon const restoreIcon = GuiRegistry::instance().openIcon();
+
+        QAction *addAction = new QAction(GuiRegistry::instance().plusIcon(), "&Add...", this);
+        addAction->setToolTip(tr("Add a new connection"));
         VERIFY(connect(addAction, SIGNAL(triggered()), this, SLOT(add())));
 
-        QAction *editAction = new QAction("&Edit...", this);
+        QAction *editAction = new QAction(editIcon, "&Edit...", this);
+        editAction->setToolTip(tr("Edit the selected connection"));
         VERIFY(connect(editAction, SIGNAL(triggered()), this, SLOT(edit())));
 
-        QAction *cloneAction = new QAction("&Clone...", this);
+        QAction *cloneAction = new QAction(cloneIcon, "&Clone...", this);
+        cloneAction->setToolTip(tr("Duplicate the selected connection"));
         VERIFY(connect(cloneAction, SIGNAL(triggered()), this, SLOT(clone())));
 
-        QAction *exportAction = new QAction(tr("&Export..."), this);
+        QAction *exportAction = new QAction(exportIcon, tr("&Export..."), this);
+        exportAction->setToolTip(tr("Export an encrypted backup of the connections"));
         VERIFY(connect(exportAction, SIGNAL(triggered()), this, SLOT(exportConnections())));
 
-        QAction *restoreAction = new QAction(tr("&Restore..."), this);
+        QAction *restoreAction = new QAction(restoreIcon, tr("&Restore..."), this);
+        restoreAction->setToolTip(tr("Restore connections from an encrypted backup"));
         VERIFY(connect(restoreAction, SIGNAL(triggered()), this, SLOT(restoreConnections())));
 
-        QAction *removeAction = new QAction("&Remove...", this);
+        QAction *removeAction = new QAction(removeIcon, "&Remove...", this);
+        removeAction->setToolTip(tr("Remove the selected connection"));
         VERIFY(connect(removeAction, SIGNAL(triggered()), this, SLOT(remove())));
 
         _listWidget = new ConnectionsTreeWidget;
@@ -204,18 +220,28 @@ namespace Robomongo
 
         bottomLayout->addWidget(buttonBox, 0, Qt::AlignRight);
 
-        QLabel *intro = new QLabel(QString(
-            "<a style='color: %1' href='create'>Create</a>, "
-            "<a style='color: %1' href='edit'>edit</a>, "
-            "<a style='color: %1' href='remove'>remove</a>, "
-            "<a style='color: %1' href='clone'>clone</a> "
-            "or reorder connections via drag'n'drop.").arg("#106CD6"));
-        intro->setWordWrap(true);
-
-        VERIFY(connect(intro, SIGNAL(linkActivated(QString)), this, SLOT(linkActivated(QString))));
+        // Visible buttons: the same actions were only reachable through the
+        // context menu of the list, which made Export/Restore undiscoverable.
+        auto *actionsRow = new QHBoxLayout;
+        auto makeButton = [this](QAction *action) {
+            auto *button = new QToolButton(this);
+            button->setDefaultAction(action);
+            button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            button->setIconSize(QSize(20, 20));
+            button->setAutoRaise(true);
+            return button;
+        };
+        actionsRow->addWidget(makeButton(addAction));
+        actionsRow->addWidget(makeButton(editAction));
+        actionsRow->addWidget(makeButton(cloneAction));
+        actionsRow->addWidget(makeButton(removeAction));
+        actionsRow->addSpacing(16);
+        actionsRow->addWidget(makeButton(exportAction));
+        actionsRow->addWidget(makeButton(restoreAction));
+        actionsRow->addStretch();
 
         QVBoxLayout *firstColumnLayout = new QVBoxLayout;
-        firstColumnLayout->addWidget(intro);
+        firstColumnLayout->addLayout(actionsRow);
         firstColumnLayout->addWidget(_listWidget, 1);
         firstColumnLayout->addLayout(bottomLayout);
 
@@ -265,6 +291,7 @@ namespace Robomongo
 
     void ConnectionsDialog::linkActivated(const QString &link)
     {
+
         if (link == "create")
             add();
         else if (link == "edit")
