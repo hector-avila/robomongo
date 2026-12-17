@@ -27,12 +27,18 @@ namespace Robomongo
     public:
         typedef QDialog BaseClass;
         explicit PreferencesDialog(QWidget *parent);
-        enum { height = 800, width = 560};
+        enum { height = 900, width = 600};
     public Q_SLOTS:
         virtual void accept();
         void ui_loadModels();
+
+        /** Master password: create, change or remove the vault. */
+        void ui_enableMasterPassword();
+        void ui_changeMasterPassword();
+        void ui_disableMasterPassword();
     private:
         void syncWithSettings();
+        void syncSecuritySection();
     private:
         QComboBox *_defDisplayModeComboBox;
         QComboBox *_timeZoneComboBox;
@@ -55,5 +61,12 @@ namespace Robomongo
         QLabel *_aiStatusLabel;
         QStringList _pendingModelIds;
         ai::OpenRouterClient *_aiClient;
+
+        // Master password
+        QLabel *_masterPasswordStatusLabel;
+        QPushButton *_enableMasterPasswordButton;
+        QPushButton *_changeMasterPasswordButton;
+        QPushButton *_disableMasterPasswordButton;
+        QComboBox *_autoLockComboBox;
     };
 }

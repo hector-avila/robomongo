@@ -7,6 +7,10 @@
 #include <QJsonArray>
 #include <QXmlStreamReader>
 #include <QDirIterator>
+#include <QBuffer>
+
+#include "robomongo/core/vault/Vault.h"
+#include "robomongo/core/vault/VaultSession.h"
 
 #include <parser.h>
 #include <serializer.h>
@@ -114,16 +118,25 @@ namespace Robomongo
         _shellTimeoutSec(15),
         _imported(false)        
     {
-        if (!QDir().mkpath(ConfigDir))
-            LOG_MSG("ERROR: Could not create settings path: " + ConfigDir, mongo::logger::LogSeverity::Error());
+        if (!QDir().mkpath(configDirectory()))
+            LOG_MSG("ERROR: Could not create settings path: " + configDirectory(), mongo::logger::LogSeverity::Error());
 
         RoboCrypt::initKey();
-        if (!load()) {  // if load fails (probably due to non-existing config. file or directory)
-            save();     // create empty settings file
-            load();     // try loading again for the purpose of import from previous Robomongo versions
+
+        bool const encrypted = masterPasswordEnabled();
+        if (!load()) {
+            if (encrypted) {
+                // The vault could not be decrypted: never overwrite it with an
+                // empty catalog.
+                LOG_MSG("ERROR: the settings vault could not be read",
+                        mongo::logger::LogSeverity::Error());
+            } else {
+                save();     // create empty settings file
+                load();     // try loading again for the purpose of import from previous Robomongo versions
+            }
         }
 
-        LOG_MSG("SettingsManager initialized in " + ConfigFilePath, mongo::logger::LogSeverity::Info(), false);
+        LOG_MSG("SettingsManager initialized in " + configFilePath(), mongo::logger::LogSeverity::Info(), false);
     }
 
     SettingsManager::~SettingsManager()
@@ -137,16 +150,27 @@ namespace Robomongo
      */
     bool SettingsManager::load()
     {
-        if (!QFile::exists(ConfigFilePath))
-            return false;
+        QByteArray data;
 
-        QFile f(ConfigFilePath);
-        if (!f.open(QIODevice::ReadOnly))
-            return false;
+        if (masterPasswordEnabled()) {
+            // Decrypted by the unlock step in main() and handed over in memory.
+            data = VaultSession::instance().settingsPlaintext();
+            if (data.isEmpty())
+                return false;
+        } else {
+            if (!QFile::exists(configFilePath()))
+                return false;
+
+            QFile f(configFilePath());
+            if (!f.open(QIODevice::ReadOnly))
+                return false;
+
+            data = f.readAll();
+        }
 
         bool ok;
         QJson::Parser parser;
-        QVariantMap map = parser.parse(f.readAll(), &ok).toMap();
+        QVariantMap map = parser.parse(data, &ok).toMap();
         if (!ok)
             return false;
 
@@ -159,24 +183,94 @@ namespace Robomongo
      * Saves all settings to config file.
      * @return true if success, false otherwise
      */
-    bool SettingsManager::save()
+    QByteArray SettingsManager::serialize() const
     {
         QVariantMap const& map = convertToMap();
 
-        QFile f(ConfigFilePath);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            LOG_MSG("ERROR: Could not write settings to: " + ConfigFilePath, mongo::logger::LogSeverity::Error());
-            return false;
-        }
+        QBuffer buffer;
+        buffer.open(QIODevice::WriteOnly);
 
         bool ok;
         QJson::Serializer s;
         s.setIndentMode(QJson::IndentFull);
-        s.serialize(map, &f, &ok);
+        s.serialize(map, &buffer, &ok);
+        buffer.close();
 
-        LOG_MSG("Settings saved to: " + ConfigFilePath, mongo::logger::LogSeverity::Info());
+        return ok ? buffer.data() : QByteArray();
+    }
 
-        return ok;
+    bool SettingsManager::save()
+    {
+        QByteArray const data = serialize();
+        if (data.isEmpty()) {
+            LOG_MSG("ERROR: could not serialize the settings", mongo::logger::LogSeverity::Error());
+            return false;
+        }
+
+        if (!masterPasswordEnabled()) {
+            QFile f(configFilePath());
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                LOG_MSG("ERROR: Could not write settings to: " + configFilePath(),
+                        mongo::logger::LogSeverity::Error());
+                return false;
+            }
+
+            f.write(data);
+            f.close();
+            LOG_MSG("Settings saved to: " + configFilePath(), mongo::logger::LogSeverity::Info());
+            return true;
+        }
+
+        return writeVault();
+    }
+
+    bool SettingsManager::writeVault(QString *error)
+    {
+        QByteArray const data = serialize();
+        if (data.isEmpty()) {
+            if (error)
+                *error = QObject::tr("Could not serialize the settings.");
+            LOG_MSG("ERROR: could not serialize the settings", mongo::logger::LogSeverity::Error());
+            return false;
+        }
+
+        QByteArray const key = VaultSession::instance().key();
+        if (key.isEmpty()) {
+            if (error)
+                *error = QObject::tr("The vault is locked.");
+            LOG_MSG("ERROR: the settings vault is locked, changes were not saved",
+                    mongo::logger::LogSeverity::Error());
+            return false;
+        }
+
+        QString cryptoError;
+        QByteArray const envelope = vault::Vault::seal(key, VaultSession::instance().salt(),
+                                                      data, vault::Vault::SettingsFormat, &cryptoError);
+        if (envelope.isEmpty()) {
+            if (error)
+                *error = cryptoError;
+            LOG_MSG("ERROR: could not encrypt the settings: " + QtUtils::toStdString(cryptoError),
+                    mongo::logger::LogSeverity::Error());
+            return false;
+        }
+
+        QFile vaultFile(SettingsPaths::vaultFile());
+        if (!vaultFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            if (error)
+                *error = QObject::tr("Could not write %1").arg(SettingsPaths::vaultFile());
+            LOG_MSG("ERROR: could not write the settings vault",
+                    mongo::logger::LogSeverity::Error());
+            return false;
+        }
+
+        vaultFile.write(envelope);
+        vaultFile.close();
+
+        // The plaintext catalog must not linger once the vault holds the content.
+        QFile::remove(configFilePath());
+
+        LOG_MSG("Settings saved to the encrypted vault", mongo::logger::LogSeverity::Info());
+        return true;
     }
 
     void SettingsManager::addCacheData(QString const& key, QVariant const& value)
@@ -187,6 +281,87 @@ namespace Robomongo
     QVariant SettingsManager::cacheData(QString const& key) const
     {
         return _cacheData.value(key);
+    }
+
+    void SettingsManager::setAutoLockMinutes(int minutes)
+    {
+        if (minutes < 0)
+            minutes = 0;
+        if (minutes > 24 * 60)
+            minutes = 24 * 60;
+        _autoLockMinutes = minutes;
+    }
+
+    bool SettingsManager::enableMasterPassword(const QByteArray &key, QString *error)
+    {
+        return enableMasterPassword(key, vault::Vault::randomBytes(vault::Vault::SaltLength), error);
+    }
+
+    bool SettingsManager::enableMasterPassword(const QByteArray &key, const QByteArray &salt,
+                                               QString *error)
+    {
+        if (key.size() != vault::Vault::KeyLength) {
+            if (error)
+                *error = QObject::tr("Invalid master key.");
+            return false;
+        }
+
+        VaultSession::instance().setUnlockedKey(key, salt);
+        _masterPasswordPromptSkipped = false;
+
+        // writeVault() is used directly: save() decides between plaintext and
+        // vault by looking at the existing files, and the vault does not exist yet.
+        if (!writeVault(error))
+            return false;
+
+        return true;
+    }
+
+    bool SettingsManager::changeMasterPassword(const QByteArray &newKey, QString *error)
+    {
+        if (newKey.size() != vault::Vault::KeyLength) {
+            if (error)
+                *error = QObject::tr("Invalid master key.");
+            return false;
+        }
+
+        VaultSession::instance().setUnlockedKey(newKey, VaultSession::instance().salt());
+        return writeVault(error);
+    }
+
+    bool SettingsManager::disableMasterPassword(QString *error)
+    {
+        QByteArray const data = serialize();
+        if (data.isEmpty()) {
+            if (error)
+                *error = QObject::tr("Could not serialize the settings.");
+            return false;
+        }
+
+        QFile json(configFilePath());
+        if (!json.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            if (error)
+                *error = QObject::tr("Could not write %1").arg(configFilePath());
+            return false;
+        }
+
+        json.write(data);
+        json.close();
+
+        QFile::remove(SettingsPaths::vaultFile());
+        VaultSession::instance().forget();
+        return true;
+    }
+
+    void SettingsManager::replaceConnection(ConnectionSettings *existing, ConnectionSettings *replacement)
+    {
+        for (std::size_t i = 0; i < _connections.size(); ++i) {
+            if (_connections[i] == existing) {
+                delete existing;
+                _connections[i] = replacement;
+                return;
+            }
+        }
     }
 
     void SettingsManager::setAiApiKey(QString const& apiKey)
@@ -381,6 +556,10 @@ namespace Robomongo
         if (map.contains("aiReasoning"))
             _aiReasoning = map.value("aiReasoning").toBool();
 
+        if (map.contains("autoLockMinutes"))
+            setAutoLockMinutes(map.value("autoLockMinutes").toInt());
+        _masterPasswordPromptSkipped = map.value("masterPasswordPromptSkipped").toBool();
+
 
         // Load connection settings from previous versions of Robomongo
         importFromOldVersion();
@@ -469,6 +648,8 @@ namespace Robomongo
         map.insert("aiMaxContextFields", _aiMaxContextFields);
         map.insert("aiStreaming", _aiStreaming);
         map.insert("aiReasoning", _aiReasoning);
+        map.insert("autoLockMinutes", _autoLockMinutes);
+        map.insert("masterPasswordPromptSkipped", _masterPasswordPromptSkipped);
         
         return map;
     }

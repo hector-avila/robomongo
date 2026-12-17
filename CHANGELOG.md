@@ -1,6 +1,18 @@
 Download latest version:
 https://github.com/hector-avila/robomongo/releases
 
+robomongo 2.2.0
+  New Features:
+  - Master password: the whole catalog, the credentials and the saved AI
+    conversations are encrypted on disk (AES-256-GCM, scrypt KDF)
+  - Configurable auto-lock (visual lock that keeps connections and queries open)
+  - Connections backup: encrypted export/restore with passphrase, optional AI
+    conversations and a before/after comparison table for conflicts
+  - Data directory moved to ~/.robomongo, importing the old ~/.3T content
+    without modifying it
+  Other:
+  - Documented the encryption design in docs/ENCRYPTION.md
+
 robomongo 2.1.0 (this fork)
   New Features:
   - AI assistant dock (OpenRouter): analyze a collection, generate queries and

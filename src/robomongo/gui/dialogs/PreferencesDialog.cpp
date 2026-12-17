@@ -10,6 +10,7 @@
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QMessageBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -21,6 +22,11 @@
 #include "robomongo/core/AppRegistry.h"
 #include "robomongo/core/settings/SettingsManager.h"
 #include "robomongo/core/ai/OpenRouterClient.h"
+#include "robomongo/core/settings/SettingsPaths.h"
+#include "robomongo/core/vault/Vault.h"
+#include "robomongo/core/vault/VaultSession.h"
+#include "robomongo/gui/MainWindow.h"
+#include "robomongo/gui/dialogs/MasterPasswordDialog.h"
 
 namespace Robomongo
 {
@@ -175,6 +181,42 @@ namespace Robomongo
                     .arg(message.toHtmlEscaped()));
             }));
 
+        // --- Master password / data encryption ---
+        auto *securityGroup = new QGroupBox(tr("Data encryption"), this);
+        auto *securityLayout = new QVBoxLayout(securityGroup);
+
+        _masterPasswordStatusLabel = new QLabel(securityGroup);
+        _masterPasswordStatusLabel->setWordWrap(true);
+        securityLayout->addWidget(_masterPasswordStatusLabel);
+
+        auto *securityButtons = new QHBoxLayout();
+        _enableMasterPasswordButton = new QPushButton(tr("Set master password..."), securityGroup);
+        _changeMasterPasswordButton = new QPushButton(tr("Change password..."), securityGroup);
+        _disableMasterPasswordButton = new QPushButton(tr("Remove password..."), securityGroup);
+        securityButtons->addWidget(_enableMasterPasswordButton);
+        securityButtons->addWidget(_changeMasterPasswordButton);
+        securityButtons->addWidget(_disableMasterPasswordButton);
+        securityButtons->addStretch();
+        securityLayout->addLayout(securityButtons);
+
+        auto *autoLockRow = new QHBoxLayout();
+        autoLockRow->addWidget(new QLabel(tr("Auto-lock after inactivity:"), securityGroup));
+        _autoLockComboBox = new QComboBox(securityGroup);
+        _autoLockComboBox->addItem(tr("Never"), 0);
+        _autoLockComboBox->addItem(tr("5 minutes"), 5);
+        _autoLockComboBox->addItem(tr("15 minutes"), 15);
+        _autoLockComboBox->addItem(tr("30 minutes"), 30);
+        _autoLockComboBox->addItem(tr("1 hour"), 60);
+        autoLockRow->addWidget(_autoLockComboBox);
+        autoLockRow->addStretch();
+        securityLayout->addLayout(autoLockRow);
+
+        layout->addWidget(securityGroup);
+
+        VERIFY(connect(_enableMasterPasswordButton, SIGNAL(clicked()), this, SLOT(ui_enableMasterPassword())));
+        VERIFY(connect(_changeMasterPasswordButton, SIGNAL(clicked()), this, SLOT(ui_changeMasterPassword())));
+        VERIFY(connect(_disableMasterPasswordButton, SIGNAL(clicked()), this, SLOT(ui_disableMasterPassword())));
+
         QDialogButtonBox *buttonBox = new QDialogButtonBox(this);
         buttonBox->setOrientation(Qt::Horizontal);
         buttonBox->setStandardButtons(QDialogButtonBox::Cancel | QDialogButtonBox::Save);
@@ -209,6 +251,8 @@ namespace Robomongo
         _aiStreamingCheckBox->setChecked(settings->aiStreaming());
         _aiReasoningCheckBox->setChecked(settings->aiReasoning());
         _aiStatusLabel->clear();
+
+        syncSecuritySection();
     }
 
     void PreferencesDialog::accept()
@@ -235,11 +279,107 @@ namespace Robomongo
         settings->setAiMaxContextFields(_aiMaxFieldsSpinBox->value());
         settings->setAiIncludeSampleValues(_aiIncludeSamplesCheckBox->isChecked());
         settings->setAiStreaming(_aiStreamingCheckBox->isChecked());
+        settings->setAutoLockMinutes(_autoLockComboBox->currentData().toInt());
         settings->setAiReasoning(_aiReasoningCheckBox->isChecked());
         AppStyleUtils::applyStyle(_stylesComboBox->currentText());
         Robomongo::AppRegistry::instance().settingsManager()->save();
 
         return BaseClass::accept();
+    }
+
+    void PreferencesDialog::syncSecuritySection()
+    {
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+        bool const enabled = settings->masterPasswordEnabled();
+
+        _masterPasswordStatusLabel->setText(enabled
+            ? tr("<b>Enabled.</b> The catalog, credentials and saved AI conversations are "
+                 "encrypted with your master password (<code>%1</code>).")
+                  .arg(SettingsPaths::vaultFile().toHtmlEscaped())
+            : tr("<b>Not enabled.</b> Data is stored unencrypted in <code>%1</code>. "
+                 "Set a master password to encrypt it.")
+                  .arg(SettingsPaths::jsonFile().toHtmlEscaped()));
+
+        _enableMasterPasswordButton->setVisible(!enabled);
+        _changeMasterPasswordButton->setVisible(enabled);
+        _disableMasterPasswordButton->setVisible(enabled);
+
+        int const minutes = settings->autoLockMinutes();
+        int const index = _autoLockComboBox->findData(minutes);
+        _autoLockComboBox->setCurrentIndex(index >= 0 ? index : 0);
+        _autoLockComboBox->setEnabled(enabled);
+    }
+
+    void PreferencesDialog::ui_enableMasterPassword()
+    {
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+
+        QByteArray key;
+        QByteArray salt;
+        int autoLock = _autoLockComboBox->currentData().toInt();
+
+        if (!MasterPasswordDialog::promptCreate(this, QString(), QString(), &key, &salt, &autoLock))
+            return;
+
+        settings->setAutoLockMinutes(autoLock);
+        QString error;
+        if (!settings->enableMasterPassword(key, salt, &error)) {
+            QMessageBox::warning(this, tr("Data encryption"),
+                tr("Could not encrypt the data: %1").arg(error));
+        }
+
+        Robomongo::vault::Vault::cleanse(key);
+        syncSecuritySection();
+
+        if (auto *window = qobject_cast<Robomongo::MainWindow *>(parentWidget()))
+            window->startAutoLockTimer();
+    }
+
+    void PreferencesDialog::ui_changeMasterPassword()
+    {
+        if (!MasterPasswordDialog::verifyMasterPassword(this))
+            return;
+
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+
+        QByteArray key;
+        QByteArray salt;
+        int autoLock = _autoLockComboBox->currentData().toInt();
+
+        if (!MasterPasswordDialog::promptCreate(this, QString(), QString(), &key, &salt, &autoLock))
+            return;
+
+        settings->setAutoLockMinutes(autoLock);
+        QString error;
+        if (!settings->changeMasterPassword(key, &error)) {
+            QMessageBox::warning(this, tr("Data encryption"),
+                tr("Could not re-encrypt the data: %1").arg(error));
+        }
+
+        Robomongo::vault::Vault::cleanse(key);
+        syncSecuritySection();
+    }
+
+    void PreferencesDialog::ui_disableMasterPassword()
+    {
+        if (!MasterPasswordDialog::verifyMasterPassword(this))
+            return;
+
+        if (QMessageBox::question(this, tr("Data encryption"),
+                tr("Remove the master password? The stored connections, credentials and "
+                   "saved conversations will be written unencrypted on disk."),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+        QString error;
+        if (!settings->disableMasterPassword(&error)) {
+            QMessageBox::warning(this, tr("Data encryption"),
+                tr("Could not remove the master password: %1").arg(error));
+        }
+
+        syncSecuritySection();
     }
 
     void PreferencesDialog::ui_loadModels()

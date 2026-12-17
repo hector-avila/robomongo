@@ -15,7 +15,19 @@
 namespace Robomongo {
 
     long long RoboCrypt::_KEY = 0;
+    QString RoboCrypt::_keyFilePath;
     std::vector<RoboCrypt::LogAndSeverity> RoboCrypt::_roboCryptLogs;
+
+    void RoboCrypt::setKeyFilePath(const QString &path)
+    {
+        _keyFilePath = path;
+        _KEY = 0;
+    }
+
+    QString RoboCrypt::keyFilePath()
+    {
+        return _keyFilePath;
+    }
 
     void RoboCrypt::initKey() 
     {
@@ -24,7 +36,11 @@ namespace Robomongo {
             _roboCryptLogs.push_back({ msg, severity });
         };
 
-        const auto KEY_FILE = QString("%1/.3T/robo-3t/robo3t.key").arg(QDir::homePath()).toStdString();
+        // Selected by the caller (see setKeyFilePath); the legacy location is the
+        // fallback so old installations keep their key.
+        const auto KEY_FILE = (keyFilePath().isEmpty()
+                ? QString("%1/.3T/robo-3t/robo3t.key").arg(QDir::homePath())
+                : keyFilePath()).toStdString();
         QString fileContent;
         QFileInfo const fileInfo{ QString::fromStdString(KEY_FILE) };
         if (fileInfo.exists() && fileInfo.isFile()) {   // a) Read existing key from file

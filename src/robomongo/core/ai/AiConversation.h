@@ -77,7 +77,7 @@ namespace Robomongo
          * @brief Reads and writes conversations as JSON files under the app
          * config directory.
          *
-         * Layout: <ConfigDir>/conversations/<database>.<collection>.<name>.json
+         * Layout: <configDirectory()>/conversations/<database>.<collection>.<name>.json
          */
         class ConversationStore
         {

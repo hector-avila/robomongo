@@ -27,6 +27,7 @@ namespace Robomongo
     class App;
     class ExplorerWidget;
     class AiAssistantWidget;
+    class LockOverlay;
 
     class MainWindow : public QMainWindow
     {
@@ -56,6 +57,11 @@ namespace Robomongo
 
     public Q_SLOTS:
         void manageConnections();
+        void lockNow();
+        void startAutoLockTimer();
+
+        /** Opens the connections dialog at the end of the startup sequence. */
+        void openStartupConnections();
         void toggleOrientation();
         void enterTextMode();
         void enterTreeMode();
@@ -98,11 +104,11 @@ namespace Robomongo
         void handle(OperationFailedEvent *event);
 
     protected:
+        bool eventFilter(QObject *target, QEvent *event) override;
         void keyPressEvent(QKeyEvent *event) override;
         void closeEvent(QCloseEvent *event) override;
         void hideEvent(QHideEvent *event) override;
         void showEvent(QShowEvent *event) override;
-        bool eventFilter(QObject *target, QEvent *event) override;
         void resizeEvent(QResizeEvent* event) override;
         
     private Q_SLOTS:
@@ -143,6 +149,9 @@ namespace Robomongo
 
         QDockWidget *_logDock;
         QDockWidget *_aiDock;
+        LockOverlay *_lockOverlay;
+        QTimer *_autoLockTimer;
+        bool _autoLockActive;
         AiAssistantWidget *_aiAssistant;
 
         WorkAreaTabWidget *_workArea;
@@ -171,6 +180,7 @@ namespace Robomongo
         QPushButton* _closeButton;
 
         QNetworkAccessManager *_networkAccessManager;
+        QAction *_lockNowAction = nullptr;
 
 #if defined(Q_OS_WIN)
         QSystemTrayIcon *_trayIcon;

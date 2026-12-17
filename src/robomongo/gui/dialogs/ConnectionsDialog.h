@@ -49,6 +49,15 @@ namespace Robomongo
     private Q_SLOTS:
         void linkActivated(const QString &link);
 
+        /** Export the stored connections into an encrypted backup. */
+        void exportConnections();
+
+        /** Restore connections from an encrypted backup. */
+        void restoreConnections();
+
+        /** Rebuild the list after a restore. */
+        void refreshList();
+
         /**
          * @brief Initiate 'add' action, usually when user clicked on Add button
          */

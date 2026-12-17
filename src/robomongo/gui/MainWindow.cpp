@@ -37,6 +37,8 @@
 
 #include "robomongo/gui/widgets/LogWidget.h"
 #include "robomongo/gui/widgets/ai/AiAssistantWidget.h"
+#include "robomongo/gui/LockOverlay.h"
+#include "robomongo/core/settings/SettingsManager.h"
 #include "robomongo/gui/widgets/explorer/ExplorerWidget.h"
 #include "robomongo/gui/widgets/explorer/ExplorerCollectionTreeItem.h"
 #include "robomongo/gui/widgets/explorer/ExplorerTreeWidget.h"
@@ -126,7 +128,8 @@ namespace Robomongo
 
     MainWindow::MainWindow()
         : BaseClass(),
-        _logDock(nullptr), _aiDock(nullptr), _aiAssistant(nullptr), _workArea(nullptr), _explorer(nullptr), _app(AppRegistry::instance().app()), 
+        _logDock(nullptr), _aiDock(nullptr), _aiAssistant(nullptr), _lockOverlay(nullptr),
+        _autoLockTimer(nullptr), _autoLockActive(false), _workArea(nullptr), _explorer(nullptr), _app(AppRegistry::instance().app()), 
         _connectionsMenu(nullptr), _connectButton(nullptr), _viewMenu(nullptr), _toolbarsMenu(nullptr), 
         _connectAction(nullptr), _openAction(nullptr), _saveAction(nullptr), _saveAsAction(nullptr),
         _refreshDatabaseSizesAction(nullptr),
@@ -463,6 +466,14 @@ namespace Robomongo
         VERIFY(connect(changeShellTimeout, SIGNAL(triggered()), this, SLOT(openShellTimeoutDialog())));
         optionsMenu->addAction(changeShellTimeout);
 
+        auto *lockNowAction = new QAction(tr("Lock now"), this);
+        lockNowAction->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_L));
+        lockNowAction->setStatusTip(tr("Cover the window and ask for the master password."));
+        lockNowAction->setEnabled(AppRegistry::instance().settingsManager()->masterPasswordEnabled());
+        VERIFY(connect(lockNowAction, SIGNAL(triggered()), this, SLOT(lockNow())));
+        optionsMenu->addAction(lockNowAction);
+        _lockNowAction = lockNowAction;
+
         QAction *preferencesAction = new QAction("Preferences", this);
         VERIFY(connect(preferencesAction, SIGNAL(triggered()), this, SLOT(openPreferences())));
         preferencesAction->setVisible(false);
@@ -621,9 +632,9 @@ namespace Robomongo
         setWindowTitle("robomongo - " + QString(PROJECT_VERSION));
         setWindowIcon(GuiRegistry::instance().mainWindowIcon());
 
-        // Give the window manager a moment to apply the maximized state before
-        // the modal connections dialog opens over it.
-        QTimer::singleShot(250, this, SLOT(manageConnections()));       
+        // The startup connections dialog is not scheduled here: main() opens it
+        // once the EULA / import / master-password steps are done, so it can never
+        // appear on top of those dialogs.       
         updateMenus();
         _updateMenusAtStart = false;
 
@@ -1231,6 +1242,25 @@ namespace Robomongo
 
     bool MainWindow::eventFilter(QObject *target, QEvent *event)
     {
+        // Any keyboard/mouse activity in the app restarts the auto-lock timer.
+        if (_autoLockActive && _autoLockTimer && !(_lockOverlay && _lockOverlay->isVisible())) {
+            switch (event->type()) {
+                case QEvent::KeyPress:
+                case QEvent::MouseButtonPress:
+                case QEvent::MouseButtonDblClick:
+                case QEvent::MouseMove:
+                case QEvent::Wheel: {
+                    int const minutes =
+                        AppRegistry::instance().settingsManager()->autoLockMinutes();
+                    if (minutes > 0)
+                        _autoLockTimer->start(minutes * 60 * 1000);
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+
         auto closeUpdatesBarButton = qobject_cast<QPushButton*>(target);
         if (!closeUpdatesBarButton)
             return false;
@@ -1369,6 +1399,52 @@ namespace Robomongo
         _viewMenu->addAction(action);
         
         addDockWidget(Qt::BottomDockWidgetArea, _logDock);
+    }
+
+    void MainWindow::openStartupConnections()
+    {
+        // Small delay so the window manager finishes maximizing first.
+        QTimer::singleShot(250, this, SLOT(manageConnections()));
+    }
+
+    void MainWindow::startAutoLockTimer()
+    {
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+
+        if (!settings->masterPasswordEnabled() || settings->autoLockMinutes() <= 0) {
+            if (_autoLockTimer)
+                _autoLockTimer->stop();
+            _autoLockActive = false;
+            return;
+        }
+
+        if (!_autoLockTimer) {
+            _autoLockTimer = new QTimer(this);
+            _autoLockTimer->setSingleShot(true);
+            VERIFY(connect(_autoLockTimer, SIGNAL(timeout()), this, SLOT(lockNow())));
+            qApp->installEventFilter(this);
+        }
+
+        _autoLockActive = true;
+        _autoLockTimer->start(settings->autoLockMinutes() * 60 * 1000);
+    }
+
+    void MainWindow::lockNow()
+    {
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+        if (!settings->masterPasswordEnabled())
+            return;
+
+        // Never interrupt a modal dialog; try again later.
+        if (QApplication::activeModalWidget())
+            return;
+
+        if (!_lockOverlay) {
+            _lockOverlay = new LockOverlay(this);
+            VERIFY(connect(_lockOverlay, SIGNAL(unlocked()), this, SLOT(startAutoLockTimer())));
+        }
+
+        _lockOverlay->activate();
     }
 
     void MainWindow::updateMenus()

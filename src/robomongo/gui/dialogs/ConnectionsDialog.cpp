@@ -17,10 +17,14 @@
 #include "robomongo/core/settings/ConnectionSettings.h"
 #include "robomongo/core/settings/ReplicaSetSettings.h"
 #include "robomongo/core/settings/SettingsManager.h"
+#include "robomongo/gui/dialogs/ExportConnectionsDialog.h"
+#include "robomongo/gui/dialogs/ImportConnectionsDialog.h"
 #include "robomongo/core/settings/SslSettings.h"
 #include "robomongo/core/settings/SshSettings.h"
 #include "robomongo/core/settings/CredentialSettings.h"
 #include "robomongo/core/settings/SettingsManager.h"
+#include "robomongo/gui/dialogs/ExportConnectionsDialog.h"
+#include "robomongo/gui/dialogs/ImportConnectionsDialog.h"
 #include "robomongo/core/utils/QtUtils.h"
 #include "robomongo/gui/GuiRegistry.h"
 #include "robomongo/gui/dialogs/ConnectionDialog.h"
@@ -129,6 +133,12 @@ namespace Robomongo
         QAction *cloneAction = new QAction("&Clone...", this);
         VERIFY(connect(cloneAction, SIGNAL(triggered()), this, SLOT(clone())));
 
+        QAction *exportAction = new QAction(tr("&Export..."), this);
+        VERIFY(connect(exportAction, SIGNAL(triggered()), this, SLOT(exportConnections())));
+
+        QAction *restoreAction = new QAction(tr("&Restore..."), this);
+        VERIFY(connect(restoreAction, SIGNAL(triggered()), this, SLOT(restoreConnections())));
+
         QAction *removeAction = new QAction("&Remove...", this);
         VERIFY(connect(removeAction, SIGNAL(triggered()), this, SLOT(remove())));
 
@@ -154,6 +164,8 @@ namespace Robomongo
         _listWidget->addAction(editAction);
         _listWidget->addAction(cloneAction);
         _listWidget->addAction(removeAction);
+        _listWidget->addAction(exportAction);
+        _listWidget->addAction(restoreAction);
         _listWidget->setSelectionMode(QAbstractItemView::SingleSelection); // single item can be draged or droped
         _listWidget->setDragEnabled(true);
         _listWidget->setDragDropMode(QAbstractItemView::InternalMove);
@@ -346,6 +358,32 @@ namespace Robomongo
         _settingsManager->removeConnection(connSettings);
 
         delete currentItem;
+    }
+
+    void ConnectionsDialog::exportConnections()
+    {
+        ExportConnectionsDialog dialog(this);
+        dialog.exec();
+    }
+
+    void ConnectionsDialog::restoreConnections()
+    {
+        ImportConnectionsDialog dialog(this);
+        if (dialog.exec() == QDialog::Accepted && dialog.applied())
+            refreshList();
+    }
+
+    void ConnectionsDialog::refreshList()
+    {
+        // Rebuild the tree from the (possibly replaced) settings.
+        _listWidget->clear();
+        _connectionItems.clear();
+
+        for (auto const *connection : _settingsManager->connections())
+            add(const_cast<ConnectionSettings *>(connection));
+
+        if (_listWidget->topLevelItemCount() > 0)
+            _listWidget->setCurrentItem(_listWidget->topLevelItem(0));
     }
 
     void ConnectionsDialog::clone()

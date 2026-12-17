@@ -9,26 +9,23 @@
 #include <cstdlib>
 
 #include "robomongo/core/Enums.h"
+#include "robomongo/core/settings/SettingsPaths.h"
 
 namespace Robomongo
 {
     class ConnectionSettings;
     struct ConfigFileAndImportFunction;
         
-    // Settings layout version. It is intentionally independent from the
-    // application version, so upgrading the app keeps existing connections,
-    // credentials and saved AI conversations in place.
-    auto const SettingsDirVersion = QStringLiteral("2.0.0");
-
-    // Current cache directory
-    auto const CacheDir = QString("%1/.3T/robo-3t/%2/cache/").arg(QDir::homePath())
-                                                             .arg(SettingsDirVersion);
-    // Current config file
-    auto const ConfigFilePath = QString("%1/.3T/robo-3t/%2/robo3t.json").arg(QDir::homePath())
-                                                                        .arg(SettingsDirVersion);  
-    // Current config file directory
-    auto const ConfigDir = QString("%1/.3T/robo-3t/%2/").arg(QDir::homePath())
-                                                        .arg(SettingsDirVersion);  
+    /**
+     * @brief On-disk locations.
+     *
+     * These used to be namespace scope constants, but computing them required Qt
+     * (QDir::homePath) at static initialization time, which crashed before the Qt
+     * runtime was ready. They are functions now, so they are evaluated on use.
+     */
+    inline QString cacheDirectory() { return SettingsPaths::cacheDir() + QLatin1Char('/'); }
+    inline QString configDirectory() { return SettingsPaths::home() + QLatin1Char('/'); }
+    inline QString configFilePath() { return SettingsPaths::jsonFile(); }
 
 /* ----------------------------- SettingsManager ------------------------------ */
 
@@ -202,6 +199,56 @@ namespace Robomongo
         void setAiReasoning(bool enabled) { _aiReasoning = enabled; }
         bool aiReasoning() const { return _aiReasoning; }
 
+        /* ------------------------------------------------------------------ */
+        /* Master password and auto-lock                                       */
+        /* ------------------------------------------------------------------ */
+
+        /**
+         * @brief True when a master password is configured (a vault exists).
+         */
+        bool masterPasswordEnabled() const { return SettingsPaths::hasVault(); }
+
+        /** Auto-lock after N minutes of inactivity. 0 means never. */
+        void setAutoLockMinutes(int minutes);
+        int autoLockMinutes() const { return _autoLockMinutes; }
+
+        /** True when the user chose "not now" in the master password prompt. */
+        void setMasterPasswordPromptSkipped(bool skipped) { _masterPasswordPromptSkipped = skipped; }
+        bool masterPasswordPromptSkipped() const { return _masterPasswordPromptSkipped; }
+
+        /**
+         * @brief Encrypts the current catalog with 'key' and writes the vault,
+         *        removing the plaintext catalog.
+         */
+        bool enableMasterPassword(const QByteArray &key, QString *error = nullptr);
+        bool enableMasterPassword(const QByteArray &key, const QByteArray &salt,
+                                  QString *error = nullptr);
+
+        /**
+         * @brief Re-encrypts the catalog with a new key (password change).
+         */
+        bool changeMasterPassword(const QByteArray &newKey, QString *error = nullptr);
+
+        /**
+         * @brief Removes the vault and writes a plaintext catalog again.
+         */
+        bool disableMasterPassword(QString *error = nullptr);
+
+        /**
+         * @brief Encrypts and writes the vault, removing the plaintext catalog.
+         */
+        bool writeVault(QString *error = nullptr);
+
+        /**
+         * @brief Serialized catalog (what gets written to disk).
+         */
+        QByteArray serialize() const;
+
+        /**
+         * @brief Replaces a connection in place (used by the backup import).
+         */
+        void replaceConnection(ConnectionSettings *existing, ConnectionSettings *replacement);
+
         void setAiMaxContextFields(int maxFields);
         int aiMaxContextFields() const { return _aiMaxContextFields; }
 
@@ -281,6 +328,10 @@ namespace Robomongo
         int _aiMaxContextFields = 80;
         bool _aiStreaming = true;
         bool _aiReasoning = true;
+
+        int _autoLockMinutes = 0;
+        bool _masterPasswordPromptSkipped = false;
+        bool _vaultWriteAttempted = false;
         QString _currentStyle;
         QString _textFontFamily;
         int _textFontPointSize;

@@ -59,6 +59,10 @@ set(SOURCES
     core/mongodb/ReplicaSet.cpp
     core/settings/SettingsManager.cpp
     core/ai/AiConversation.cpp
+    core/vault/Vault.cpp
+    core/vault/ConnectionsBackup.cpp
+    core/vault/VaultSession.cpp
+    core/settings/SettingsPaths.cpp
     core/ai/AiSchema.cpp
     core/ai/AiPrompts.cpp
     core/ai/OpenRouterClient.cpp
@@ -139,7 +143,11 @@ set(SOURCES
 
     # Final scope
     gui/widgets/ai/AiAssistantWidget.cpp
+    gui/LockOverlay.cpp
     gui/dialogs/AiConversationsDialog.cpp
+    gui/dialogs/MasterPasswordDialog.cpp
+    gui/dialogs/ExportConnectionsDialog.cpp
+    gui/dialogs/ImportConnectionsDialog.cpp
     gui/widgets/LogWidget.cpp
     gui/MainWindow.cpp
 
@@ -167,6 +175,8 @@ target_link_libraries(robomongo
         mongodb
         MongoCxx::Driver
         ssh
+        ssl
+        crypto
         Threads::Threads)   # Target from FindThreads CMake module
 
 if(APPLE)

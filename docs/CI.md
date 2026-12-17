@@ -56,6 +56,28 @@ Expected durations on a stock 4-core runner: ~2 min with both caches warm,
 ~10 min with only the shell cache, and 50–70 min from scratch (the shell build
 dominates).
 
+### SCons in the container
+
+The shell SConstruct needs SCons >= 3.0.4, so the bionic package (3.0.1) is not
+enough. Do **not** `pip install scons==3.1.2`: that wheel ships only the launcher
+script, without the engine, and the build dies with
+
+```
+SCons import failed. Unable to find engine files in:
+  /usr/local/lib/scons-3.1.2
+  /usr/lib/scons-3.1.2
+```
+
+`bin/ci/build-shell-linux.sh` therefore downloads the **sdist** (from PyPI, with
+a pinned URL as fallback) and installs it with `python3 setup.py install
+--prefix=/usr/local`, which places the engine in `/usr/local/lib/scons` where the
+launcher looks for it. The launcher's python2 shebang is rewritten to
+`python3`, and the build invokes it explicitly as
+`python3 /usr/local/bin/scons ...`.
+
+The container also installs `python3-setuptools` (needed by that `setup.py
+install`) and `ca-certificates` (needed for HTTPS git/curl inside the container).
+
 **Invalidating the shell cache:** edit `bin/patch-robomongo-shell-v42-linux`
 (the key hashes it) or change `SHELL_BRANCH`; alternatively bump the key in the
 workflow.

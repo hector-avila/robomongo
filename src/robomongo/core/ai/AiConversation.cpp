@@ -8,7 +8,9 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
-#include "robomongo/core/settings/SettingsManager.h"
+#include "robomongo/core/settings/SettingsPaths.h"
+#include "robomongo/core/vault/Vault.h"
+#include "robomongo/core/vault/VaultSession.h"
 
 namespace Robomongo
 {
@@ -71,7 +73,7 @@ namespace Robomongo
 
         ConversationStore::ConversationStore(const QString &baseDirectory)
             : _directory(baseDirectory.isEmpty()
-                ? QDir(ConfigDir).filePath(QStringLiteral("conversations"))
+                ? QDir(SettingsPaths::conversationsDir()).absolutePath()
                 : baseDirectory)
         {
         }
@@ -112,6 +114,24 @@ namespace Robomongo
             root.insert(QStringLiteral("updatedAt"), QDateTime::currentDateTime().toString(Qt::ISODate));
             root.insert(QStringLiteral("messages"), messages);
 
+            QByteArray contents = QJsonDocument(root).toJson(QJsonDocument::Indented);
+
+            // With a master password the conversations are encrypted with a
+            // subkey derived from it (independent nonce per file).
+            if (VaultSession::instance().isUnlocked()) {
+                QString cryptoError;
+                QByteArray const sealed = vault::Vault::seal(
+                    VaultSession::instance().conversationKey(), QByteArray(),
+                    contents, vault::Vault::ConversationsFormat, &cryptoError);
+                if (sealed.isEmpty()) {
+                    if (error)
+                        *error = QObject::tr("Could not encrypt the conversation: %1")
+                            .arg(cryptoError);
+                    return QString();
+                }
+                contents = sealed;
+            }
+
             QString const filePath = filePathFor(conversation);
             QFile file(filePath);
             if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -120,7 +140,7 @@ namespace Robomongo
                 return QString();
             }
 
-            file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+            file.write(contents);
             file.close();
 
             return filePath;
@@ -136,9 +156,31 @@ namespace Robomongo
                 return false;
             }
 
-            QJsonParseError parseError;
-            QJsonDocument const document = QJsonDocument::fromJson(file.readAll(), &parseError);
+            QByteArray raw = file.readAll();
             file.close();
+
+            // Encrypted conversation?
+            if (vault::Vault::envelopeFormat(raw) == vault::Vault::ConversationsFormat) {
+                if (!VaultSession::instance().isUnlocked()) {
+                    if (error)
+                        *error = QObject::tr("The conversation is encrypted: unlock robomongo first.");
+                    return false;
+                }
+
+                QByteArray decrypted;
+                QString cryptoError;
+                if (!vault::Vault::openWithKey(raw, VaultSession::instance().conversationKey(),
+                                               &decrypted, nullptr, &cryptoError)) {
+                    if (error)
+                        *error = QObject::tr("Could not decrypt the conversation: %1")
+                            .arg(cryptoError);
+                    return false;
+                }
+                raw = decrypted;
+            }
+
+            QJsonParseError parseError;
+            QJsonDocument const document = QJsonDocument::fromJson(raw, &parseError);
 
             if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
                 if (error)

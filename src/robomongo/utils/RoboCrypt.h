@@ -22,6 +22,14 @@ namespace Robomongo {
             return simpleCrypter().decryptToString(QString::fromStdString(cryptedPasswd)).toStdString();
         }
 
+        /**
+         * @brief Selects the key file used by the built-in credential obfuscation.
+         * Must be called before initKey()/encrypt()/decrypt().
+         */
+        static void setKeyFilePath(const QString &path);
+
+        static QString keyFilePath();
+
         // Read key from key file otherwise create a new key and save it into file
         static void initKey();
 
@@ -31,6 +39,7 @@ namespace Robomongo {
 
     private:
         static long long _KEY;
+        static QString _keyFilePath;
         static std::vector<LogAndSeverity> _roboCryptLogs;
     };
 
