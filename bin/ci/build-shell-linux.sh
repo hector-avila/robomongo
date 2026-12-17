@@ -64,10 +64,38 @@ docker run --rm \
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends \
             build-essential gcc-8 g++-8 python3 python3-dev python3-pip \
-            python3-psutil python3-yaml libssl-dev libcurl4-openssl-dev pkg-config git
+            python3-setuptools python3-psutil python3-yaml \
+            libssl-dev libcurl4-openssl-dev pkg-config git curl ca-certificates
 
-        # apt scons (3.0.1) is too old and its shebang is python2.
-        pip3 install --no-cache-dir "scons==3.1.2" Cheetah3 regex >/dev/null
+        # apt scons (3.0.1) is too old for this SConstruct (needs >= 3.0.4).
+        #
+        # Do not pip-install scons==3.1.2: that wheel only ships the launcher
+        # script, without the engine, and then fails with
+        #   "SCons import failed. Unable to find engine files in .../lib/scons-3.1.2"
+        # Install from the sdist instead: it lays the engine out under
+        # /usr/local/lib/scons, where the launcher looks for it.
+        pip3 install --no-cache-dir Cheetah3 regex >/dev/null
+
+        SCONS_VERSION=3.1.2
+        SCONS_SDIST="/tmp/scons-src/scons-${SCONS_VERSION}.tar.gz"
+        mkdir -p /tmp/scons-src
+
+        # Prefer pip (it resolves the file for us); fall back to the pinned URL of
+        # the very same sdist if pip cannot build/download it.
+        if ! pip3 download --no-deps --no-binary :all: -d /tmp/scons-src \
+                "scons==${SCONS_VERSION}" >/tmp/scons-download.log 2>&1 \
+           || [ ! -f "${SCONS_SDIST}" ]; then
+            curl -fsSL -o "${SCONS_SDIST}" \
+                "https://files.pythonhosted.org/packages/de/95/29892f46a6da11e90154147b96a18695c8562e94119e8084352f71e61d24/scons-3.1.2.tar.gz"
+        fi
+
+        tar xf "${SCONS_SDIST}" -C /tmp/scons-src
+        ( cd "/tmp/scons-src/scons-${SCONS_VERSION}" && python3 setup.py install --prefix=/usr/local >/dev/null )
+
+        # The launcher has a python2 shebang; point it to python3 so that both
+        # "scons" and "python3 /usr/local/bin/scons" work.
+        sed -i "1s|.*|#!/usr/bin/env python3|" /usr/local/bin/scons /usr/local/bin/scons-3.1.2
+        python3 /usr/local/bin/scons --version >/dev/null
 
         cd "$SHELL_DIR"
         python3 /usr/local/bin/scons mongo --ssl MONGO_VERSION=4.2.0 --release \

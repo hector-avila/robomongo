@@ -56,6 +56,28 @@ Expected durations on a stock 4-core runner: ~2 min with both caches warm,
 ~10 min with only the shell cache, and 50–70 min from scratch (the shell build
 dominates).
 
+### SCons in the container
+
+The shell SConstruct needs SCons >= 3.0.4, so the bionic package (3.0.1) is not
+enough. Do **not** `pip install scons==3.1.2`: that wheel ships only the launcher
+script, without the engine, and the build dies with
+
+```
+SCons import failed. Unable to find engine files in:
+  /usr/local/lib/scons-3.1.2
+  /usr/lib/scons-3.1.2
+```
+
+`bin/ci/build-shell-linux.sh` therefore downloads the **sdist** (from PyPI, with
+a pinned URL as fallback) and installs it with `python3 setup.py install
+--prefix=/usr/local`, which places the engine in `/usr/local/lib/scons` where the
+launcher looks for it. The launcher's python2 shebang is rewritten to
+`python3`, and the build invokes it explicitly as
+`python3 /usr/local/bin/scons ...`.
+
+The container also installs `python3-setuptools` (needed by that `setup.py
+install`) and `ca-certificates` (needed for HTTPS git/curl inside the container).
+
 **Invalidating the shell cache:** edit `bin/patch-robomongo-shell-v42-linux`
 (the key hashes it) or change `SHELL_BRANCH`; alternatively bump the key in the
 workflow.
@@ -76,6 +98,36 @@ Qt 5.12.8. The workflow installs Qt with `install-qt-action`, OpenSSL and
 mongocxx with `vcpkg`, and expects a shell checkout passed through the
 `shell_dir` input (the workflow warns and skips the build otherwise). Treat it as
 a starting point: the MSVC runtime must match the shell objects.
+
+## Releasing
+
+On a `v*` tag the tarball is attached to the GitHub Release by
+`softprops/action-gh-release`. Two things are required:
+
+1. **`permissions: contents: write`** in the workflow (already declared). The
+   default `GITHUB_TOKEN` is read-only and without it the step fails with:
+
+   ```
+   GitHub release failed with status: 403
+   {"message":"Resource not accessible by integration"}
+   ```
+
+2. If the repository/organisation restricts it, allow write access in
+   **Settings → Actions → General → Workflow permissions** ("Read and write
+   permissions").
+
+```bash
+git tag -a v2.3.0 -m "robomongo 2.3.0"
+git push origin v2.3.0        # builds and publishes the release
+```
+
+Note: a tag runs the workflow **as it is at that commit**. If a tag was created
+before a workflow fix, re-tag it after the fix:
+
+```bash
+git push --delete origin v2.2.0   # remove the tag pushed before the fix
+git tag -d v2.2.0
+```
 
 ## Running the same steps locally
 
