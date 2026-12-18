@@ -1,5 +1,5 @@
 #define MyAppName "robomongo"
-#define MyAppVersion "2.3.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "Robomongo"
 #define MyAppExeName "robomongo.exe"
 #define SourceDir "..\..\build\windows-x64\install"

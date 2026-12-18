@@ -12,7 +12,7 @@ option(ROBO3T_BUILD_ARM_DRIVER_PROBE "Build only the native ARM MongoDB driver p
 
 # Project version
 set(PROJECT_VERSION_MAJOR "2")
-set(PROJECT_VERSION_MINOR "3")
+set(PROJECT_VERSION_MINOR "1")
 set(PROJECT_VERSION_PATCH "0")
 set(PROJECT_VERSION_BUILD "")
 set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}${PROJECT_VERSION_BUILD}")
@@ -56,7 +56,12 @@ find_package(MongoCxx REQUIRED)
 find_package(OpenSSL REQUIRED)
 
 if (SYSTEM_MACOSX)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET 10.14)
+    # Do not override what the caller passed: the macOS CI builds the legacy
+    # shell for 11.0, and linking it into an app marked 10.14 only produces
+    # "built for newer macOS version" warnings.
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET 10.14)
+    endif()
     find_package(Qt5MacExtras REQUIRED)
 endif()
 

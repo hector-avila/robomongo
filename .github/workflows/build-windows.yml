@@ -1,26 +1,37 @@
 name: build-windows
 
-# Windows x64 bundle (EXPERIMENTAL, manual trigger only).
+# Windows x64 bundle. NOT part of the release pipeline.
 #
-# The Windows path inherited from Robo 3T needs a toolchain that matches the
-# prebuilt MongoDB shell objects in cmake/mongodb/windows-release.objects
-# (MSVC 2017, Qt 5.12.8, OpenSSL 1.1.1). Expect to iterate before it is green:
-# the app may link against those objects only with a compatible MSVC runtime.
+# The application links the MongoDB shell objects listed in
+# cmake/mongodb/windows-release.objects, which have to be produced by MSVC 2017
+# from the robomongo-shell tree. A hosted runner cannot do that today:
 #
-# Consider it a starting point that already does the mechanical work:
-#   * installs Qt 5.12.8 with install-qt-action
-#   * installs OpenSSL 1.1.1 and mongocxx with vcpkg
-#   * configures and builds with MSVC, then packages a zip
+#   * there is no bin/patch-robomongo-shell-v42-windows, the portability patch
+#     that exists for Linux and for macOS arm64;
+#   * the MongoDB 4.2 SConstruct predates VS2019/VS2022, the only toolsets the
+#     Windows runners carry.
 #
-# Trigger it manually from the Actions tab.
+# A v* tag therefore does NOT build Windows and the releases carry no Windows
+# asset. Build it yourself following docs/BuildRobo3TOnWindows.md; the result is
+# a working robomongo.exe plus the installer recipe in installer/windows.
+#
+# This workflow stays as a manual escape hatch for the day a Windows shell
+# exists: point `shell_dir` at it (or fill the shell-windows-v4.2-msvc2017 cache
+# with `build_shell: true`) and it builds and uploads the zip as a workflow
+# artifact. It never attaches anything to a release.
 
 on:
   workflow_dispatch:
     inputs:
       shell_dir:
-        description: "Path/artifact with a prebuilt robomongo-shell (windows, release)"
+        description: "Path with a prebuilt robomongo-shell (windows, release)"
         required: false
         default: ""
+      build_shell:
+        description: "Try to build the legacy shell on this runner (slow, unverified)"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: build-windows-${{ github.ref }}
@@ -28,9 +39,9 @@ concurrency:
 
 jobs:
   windows:
-    name: Windows x64 (experimental)
+    name: Windows x64 (manual, not released)
     runs-on: windows-2022
-    timeout-minutes: 240
+    timeout-minutes: 300
 
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +52,36 @@ jobs:
         run: |
           V=$(grep -E 'set\(PROJECT_VERSION_(MAJOR|MINOR|PATCH) "' CMakeLists.txt | cut -d'"' -f2 | paste -sd. -)
           echo "value=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Cache legacy shell
+        id: cache-shell
+        uses: actions/cache@v4
+        with:
+          path: build/deps/robomongo-shell-v4.2
+          key: shell-windows-v4.2-msvc2017
+
+      - name: Install SCons 3.1.2
+        if: github.event.inputs.build_shell == 'true' && steps.cache-shell.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/scons-venv"
+          "$RUNNER_TEMP/scons-venv/Scripts/pip" install --disable-pip-version-check \
+            --no-binary :all: "scons==3.1.2"
+          echo "SCONS_BIN=$RUNNER_TEMP/scons-venv/Scripts/scons" >> "$GITHUB_ENV"
+
+      - name: Build the legacy shell (optional, best effort)
+        if: github.event.inputs.build_shell == 'true' && steps.cache-shell.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          SHELL_DIR="build/deps/robomongo-shell-v4.2"
+          git clone --depth 1 --branch roboshell-v4.2 \
+            https://github.com/paralect/robomongo-shell.git "$SHELL_DIR"
+          git -C "$SHELL_DIR" tag r4.2.0
+          cd "$SHELL_DIR"
+          # MongoDB 4.2 wants a real VS2017 environment; the hosted image only
+          # guarantees a newer toolset, so this step is best effort.
+          "$SCONS_BIN" mongo MONGO_VERSION=4.2.0 --release -j"$NUMBER_OF_PROCESSORS" \
+            --link-model=object --disable-warnings-as-errors
 
       - name: Install Qt 5.12.8
         uses: jurplel/install-qt-action@v4
@@ -57,23 +98,25 @@ jobs:
           echo "PKG_CONFIG_PATH=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/lib/pkgconfig" |
             Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Copy the shell checkout (or explain what is missing)
+      - name: Locate the shell checkout
         shell: bash
         run: |
           SHELL_DIR="${{ github.event.inputs.shell_dir }}"
           if [[ -z "$SHELL_DIR" || ! -d "$SHELL_DIR/src/mongo" ]]; then
-            echo "::warning::no robomongo-shell checkout provided."
-            echo "::warning::Set the 'shell_dir' input to a directory that contains"
-            echo "::warning::robomongo-shell (branch roboshell-v4.2) built for Windows"
-            echo "::warning::with MSVC 2017, including build/opt objects."
-            echo "SHELL_READY=0" >> "$GITHUB_ENV"
-          else
-            echo "SHELL_READY=1" >> "$GITHUB_ENV"
-            echo "SHELL_DIR=$SHELL_DIR" >> "$GITHUB_ENV"
+            SHELL_DIR="$PWD/build/deps/robomongo-shell-v4.2"
           fi
+          if [[ ! -d "$SHELL_DIR/src/mongo" ]]; then
+            # No silent skip: a run without a shell cannot produce a binary, so
+            # say it and fail instead of reporting a green job with no artifact.
+            echo "::error::No robomongo-shell for Windows was found."
+            echo "::error::Windows is not built by CI: the shell objects must come"
+            echo "::error::from MSVC 2017 (see docs/BuildRobo3TOnWindows.md)."
+            echo "::error::Pass shell_dir, or set build_shell: true to try building it."
+            exit 1
+          fi
+          echo "SHELL_DIR=$SHELL_DIR" >> "$GITHUB_ENV"
 
       - name: Configure
-        if: env.SHELL_READY == '1'
         shell: bash
         run: |
           cmake -S . -B build/windows-x64 \
@@ -81,27 +124,25 @@ jobs:
             -DCMAKE_PREFIX_PATH="$SHELL_DIR;$VCPKG_ROOT/installed/x64-windows;$QT_ROOT_DIR"
 
       - name: Build
-        if: env.SHELL_READY == '1'
         run: cmake --build build/windows-x64 --config Release -j
 
       - name: Install
-        if: env.SHELL_READY == '1'
         shell: bash
         run: cmake --install build/windows-x64 --prefix "$PWD/build/windows-x64/install" --config Release
 
       - name: Package
-        if: env.SHELL_READY == '1'
         shell: bash
         run: |
           V="${{ steps.version.outputs.value }}"
+          NAME="robomongo-${V}-windows-x64.zip"
           mkdir -p build/package
-          7z a -tzip "build/package/robomongo-${V}-windows-x64.zip" \
-            "$PWD/build/windows-x64/install/*"
+          7z a -tzip "build/package/$NAME" "$PWD/build/windows-x64/install/*"
+          (cd build/package && sha256sum "$NAME" > "$NAME.sha256")
+          ls -lh build/package
 
       - uses: actions/upload-artifact@v4
-        if: env.SHELL_READY == '1'
         with:
           name: robomongo-${{ steps.version.outputs.value }}-windows-x64
           path: build/package/*
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

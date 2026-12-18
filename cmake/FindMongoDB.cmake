@@ -96,8 +96,51 @@ file(READ
 
 string(STRIP "${MongoDB_RELATIVE_LIBS}" MongoDB_RELATIVE_LIBS)
 
+# The macOS list was generated for one mozjs platform directory, but the build
+# can target either architecture (macosx-release.objects ships aarch64 paths).
+# Point the mozjs objects at the directory that matches this build.
+if(SYSTEM_MACOSX)
+    if(MongoDB_MOZJS_ARCH STREQUAL "aarch64")
+        string(REPLACE "platform/x86_64/macOS" "platform/aarch64/macOS"
+            MongoDB_RELATIVE_LIBS "${MongoDB_RELATIVE_LIBS}")
+    else()
+        string(REPLACE "platform/aarch64/macOS" "platform/x86_64/macOS"
+            MongoDB_RELATIVE_LIBS "${MongoDB_RELATIVE_LIBS}")
+        # wiredtiger selects its checksum sources by host architecture
+        # (dist/filelist: ARM64_HOST vs X86_HOST), so the arm64 object listed
+        # for macOS has to become the x86 pair on an Intel build.
+        string(REPLACE
+            "build/opt/third_party/wiredtiger/src/checksum/arm64/crc32-arm64.o"
+            "build/opt/third_party/wiredtiger/src/checksum/x86/crc32-x86.o build/opt/third_party/wiredtiger/src/checksum/x86/crc32-x86-alt.o"
+            MongoDB_RELATIVE_LIBS "${MongoDB_RELATIVE_LIBS}")
+    endif()
+endif()
+
 # Convert string to list
 string(REPLACE " " ";" MongoDB_RELATIVE_LIBS ${MongoDB_RELATIVE_LIBS})
+list(REMOVE_ITEM MongoDB_RELATIVE_LIBS "")
+
+if(SYSTEM_MACOSX AND NOT MongoDB_MOZJS_ARCH STREQUAL "aarch64")
+    # The macOS list was generated on arm64, which never builds the x86
+    # disassembler, but mozjs' wasm signal handler calls
+    # Disassembler::DisassembleHeapAccess (WasmSignalHandlers.cpp:863) and the
+    # definition lives in that file. SConscript compiles it when
+    # TARGET_ARCH == x86_64, so the object is in the build tree.
+    list(APPEND MongoDB_RELATIVE_LIBS
+        "build/opt/third_party/mozjs-60/extract/js/src/jit/x86-shared/Disassembler-x86-shared.o")
+    list(REMOVE_DUPLICATES MongoDB_RELATIVE_LIBS)
+endif()
+
+# Every entry is relative to MongoDB_OBJECTS_DIR and lives under build/opt. Fail
+# here instead of leaving a bogus path for make to choke on halfway through the
+# build (the Windows list uses native separators, so it is skipped).
+if(NOT SYSTEM_WINDOWS)
+    foreach(_mongo_object IN LISTS MongoDB_RELATIVE_LIBS)
+        if(NOT _mongo_object MATCHES "^build/opt/")
+            message(FATAL_ERROR "Unexpected Mongo shell object path: ${_mongo_object}")
+        endif()
+    endforeach()
+endif()
 
 # todo: Find a better solution
 # Robo 1.4: Added as workaround fix for build error: 

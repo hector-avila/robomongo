@@ -1,4 +1,4 @@
-# robomongo 2.3.0
+# robomongo 2.1.0
 
 [![build-linux](https://github.com/hector-avila/robomongo/actions/workflows/build-linux.yml/badge.svg)](https://github.com/hector-avila/robomongo/actions/workflows/build-linux.yml)
 
@@ -8,7 +8,7 @@ The main goal of this fork is compatibility without turning the app into a heavy
 
 ## What Changed
 
-- Rebranded the app as **robomongo 2.3.0**.
+- Rebranded the app as **robomongo 2.1.0**.
 - Added a native macOS ARM64 build path.
 - Rebuilt the embedded Robo Mongo shell/client 4.2 for current macOS ARM machines.
 - Added a modern `mongocxx` driver path for compatibility probing and modern-server operations.
@@ -126,13 +126,16 @@ startup splash screen: the window opens directly.
 ## Prebuilt binaries
 
 Binaries are built by GitHub Actions and published as workflow artifacts; on a
-`v*` tag the Linux bundle is also attached to the GitHub Release.
+`v*` tag they are attached to the GitHub Release.
 
 | Platform | Artifact | Status |
 | --- | --- | --- |
-| Linux x86-64 | `robomongo-<version>-linux-x86_64.tar.gz` | built on every push |
-| macOS arm64 | `robomongo-<version>-macos-arm64.tar.gz` | experimental, manual trigger |
-| Windows x64 | `robomongo-<version>-windows-x64.zip` | experimental, manual trigger |
+| Linux x86-64 | `robomongo-<version>-linux-x86_64.tar.gz` | built on `v*` tags, pull requests and manual runs |
+| macOS x86_64 | `robomongo-<version>-macos-x86_64.tar.gz` | built on `v*` tags (first run is its verification) |
+| macOS arm64 | `robomongo-<version>-macos-arm64.tar.gz` | set the `MACOS_RUNNER=macos-15` repository variable |
+| Windows x64 | *(none)* | not built by CI: build it yourself, see [docs/BuildRobo3TOnWindows.md](docs/BuildRobo3TOnWindows.md) |
+
+See [docs/CI.md](docs/CI.md) for the details and caveats of each platform.
 
 See [docs/CI.md](docs/CI.md) for the pipeline details, caching and how to run the
 same steps locally.

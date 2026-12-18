@@ -1,3 +1,7 @@
+# Runs as an install(SCRIPT), outside any project, so the policies it relies on
+# (IN_LIST in particular) have to be requested here.
+cmake_minimum_required(VERSION 3.10)
+
 set(APP_ROOT "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/@bundle_name@")
 set(APP_BIN "${APP_ROOT}/Contents/MacOS/robomongo")
 set(RUNTIME_LIB_DIR "${APP_ROOT}/Contents/Frameworks")
@@ -84,56 +88,83 @@ require_path("${APP_BIN}" "application binary")
 file(REMOVE_RECURSE "${RUNTIME_LIB_DIR}" "${PLUGIN_DIR}")
 run_tool("${CMAKE_COMMAND}" -E make_directory "${RUNTIME_LIB_DIR}")
 
+# Qt first: macdeployqt copies the Qt frameworks into the bundle and points them
+# at @executable_path/../Frameworks.
 run_tool("@MACDEPLOYQT_EXECUTABLE@" "${APP_ROOT}" -always-overwrite)
 
-copy_runtime_lib("@MONGOCXX_RUNTIME_LIBRARY@" "libmongocxx._noabi.dylib")
-copy_runtime_lib("@BSONCXX_RUNTIME_LIBRARY@" "libbsoncxx._noabi.dylib")
-copy_runtime_lib("@MONGOC2_RUNTIME_LIBRARY@" "libmongoc2.2.dylib")
-copy_runtime_lib("@BSON2_RUNTIME_LIBRARY@" "libbson2.2.dylib")
-copy_runtime_lib("@ZSTD_RUNTIME_LIBRARY@" "libzstd.1.dylib")
-copy_runtime_lib("@OPENSSL_SSL_LIBRARY_REAL@" "libssl.3.dylib")
-copy_runtime_lib("@OPENSSL_CRYPTO_LIBRARY_REAL@" "libcrypto.3.dylib")
+# Everything else is copied by its real name and rewritten, instead of listing
+# Homebrew paths: the C driver installs libmongoc-1.0 in the 1.x series and
+# libmongoc2.2 in 2.x, and OpenSSL is a dylib or a static library depending on
+# how it was built. Walking otool -L covers both cases, and whatever the drivers
+# link against (zstd, icu, utf8proc...).
+set(_search_dirs "@MACOS_DEP_SEARCH_DIRS@")
 
-add_runtime_rpath("${APP_BIN}" "@executable_path/../Frameworks")
-add_runtime_rpath("${APP_BIN}" "@executable_path/../PlugIns")
+set(_queue "${APP_BIN}")
+set(_visited)
+while(_queue)
+    list(GET _queue 0 _current)
+    list(REMOVE_AT _queue 0)
+    list(FIND _visited "${_current}" _visited_index)
+    if(NOT _visited_index EQUAL -1)
+        continue()
+    endif()
+    list(APPEND _visited "${_current}")
 
-set_runtime_id("${RUNTIME_LIB_DIR}/libmongocxx._noabi.dylib" "${FRAMEWORKS_REF}/libmongocxx._noabi.dylib")
-set_runtime_id("${RUNTIME_LIB_DIR}/libbsoncxx._noabi.dylib" "${FRAMEWORKS_REF}/libbsoncxx._noabi.dylib")
-set_runtime_id("${RUNTIME_LIB_DIR}/libmongoc2.2.dylib" "${FRAMEWORKS_REF}/libmongoc2.2.dylib")
-set_runtime_id("${RUNTIME_LIB_DIR}/libbson2.2.dylib" "${FRAMEWORKS_REF}/libbson2.2.dylib")
-set_runtime_id("${RUNTIME_LIB_DIR}/libzstd.1.dylib" "${FRAMEWORKS_REF}/libzstd.1.dylib")
-set_runtime_id("${RUNTIME_LIB_DIR}/libssl.3.dylib" "${FRAMEWORKS_REF}/libssl.3.dylib")
-set_runtime_id("${RUNTIME_LIB_DIR}/libcrypto.3.dylib" "${FRAMEWORKS_REF}/libcrypto.3.dylib")
+    execute_process(
+        COMMAND otool -L "${_current}"
+        RESULT_VARIABLE _otool_result
+        OUTPUT_VARIABLE _otool_output
+        ERROR_QUIET)
+    if(NOT _otool_result EQUAL 0)
+        continue()
+    endif()
 
-foreach(target "${APP_BIN}" "${RUNTIME_LIB_DIR}/libmongocxx._noabi.dylib")
-    change_runtime_dependency("${target}" "/opt/homebrew/opt/mongo-cxx-driver/lib/libmongocxx._noabi.dylib" "${FRAMEWORKS_REF}/libmongocxx._noabi.dylib")
-    change_runtime_dependency("${target}" "@MONGOCXX_LIBDIR@/libmongocxx._noabi.dylib" "${FRAMEWORKS_REF}/libmongocxx._noabi.dylib")
-    change_runtime_dependency("${target}" "@MONGOCXX_LIBDIR@/libmongocxx.dylib" "${FRAMEWORKS_REF}/libmongocxx._noabi.dylib")
-    change_runtime_dependency("${target}" "@rpath/libmongocxx._noabi.dylib" "${FRAMEWORKS_REF}/libmongocxx._noabi.dylib")
-    change_runtime_dependency("${target}" "/opt/homebrew/opt/mongo-cxx-driver/lib/libbsoncxx._noabi.dylib" "${FRAMEWORKS_REF}/libbsoncxx._noabi.dylib")
-    change_runtime_dependency("${target}" "@BSONCXX_LIBDIR@/libbsoncxx._noabi.dylib" "${FRAMEWORKS_REF}/libbsoncxx._noabi.dylib")
-    change_runtime_dependency("${target}" "@BSONCXX_LIBDIR@/libbsoncxx.dylib" "${FRAMEWORKS_REF}/libbsoncxx._noabi.dylib")
-    change_runtime_dependency("${target}" "@rpath/libbsoncxx._noabi.dylib" "${FRAMEWORKS_REF}/libbsoncxx._noabi.dylib")
-endforeach()
+    string(REPLACE "\n" ";" _otool_lines "${_otool_output}")
+    foreach(_line IN LISTS _otool_lines)
+        string(STRIP "${_line}" _line)
+        if(NOT _line MATCHES "^([^ ]+) \\(compatibility version")
+            continue()
+        endif()
+        set(_dep "${CMAKE_MATCH_1}")
+        get_filename_component(_dep_name "${_dep}" NAME)
 
-foreach(target "${APP_BIN}" "${RUNTIME_LIB_DIR}/libmongocxx._noabi.dylib" "${RUNTIME_LIB_DIR}/libbsoncxx._noabi.dylib")
-    change_runtime_dependency("${target}" "/opt/homebrew/opt/mongo-c-driver/lib/libmongoc2.2.dylib" "${FRAMEWORKS_REF}/libmongoc2.2.dylib")
-    change_runtime_dependency("${target}" "@MONGOC2_RUNTIME_LIBRARY@" "${FRAMEWORKS_REF}/libmongoc2.2.dylib")
-    change_runtime_dependency("${target}" "@rpath/libmongoc2.2.dylib" "${FRAMEWORKS_REF}/libmongoc2.2.dylib")
-    change_runtime_dependency("${target}" "/opt/homebrew/opt/mongo-c-driver/lib/libbson2.2.dylib" "${FRAMEWORKS_REF}/libbson2.2.dylib")
-    change_runtime_dependency("${target}" "@BSON2_RUNTIME_LIBRARY@" "${FRAMEWORKS_REF}/libbson2.2.dylib")
-    change_runtime_dependency("${target}" "@rpath/libbson2.2.dylib" "${FRAMEWORKS_REF}/libbson2.2.dylib")
-endforeach()
+        if(_dep MATCHES "^/usr/lib/|^/System/")
+            continue()
+        endif()
+        if(_dep MATCHES "^@executable_path/")
+            continue()
+        endif()
+        if(_dep MATCHES "/Qt[A-Za-z0-9]+\\.framework/")
+            continue()
+        endif()
 
-foreach(target "${APP_BIN}" "${RUNTIME_LIB_DIR}/libssl.3.dylib")
-    change_runtime_dependency("${target}" "@OPENSSL_CRYPTO_LIBRARY@" "${FRAMEWORKS_REF}/libcrypto.3.dylib")
-    change_runtime_dependency("${target}" "@OPENSSL_CRYPTO_LIBRARY_REAL@" "${FRAMEWORKS_REF}/libcrypto.3.dylib")
-endforeach()
+        set(_dep_path "${_dep}")
+        if(_dep MATCHES "^@rpath/|^@loader_path/")
+            set(_dep_path "")
+            foreach(_dir IN LISTS _search_dirs)
+                if(EXISTS "${_dir}/${_dep_name}")
+                    set(_dep_path "${_dir}/${_dep_name}")
+                    break()
+                endif()
+            endforeach()
+        endif()
 
-change_runtime_dependency("${APP_BIN}" "@OPENSSL_SSL_LIBRARY@" "${FRAMEWORKS_REF}/libssl.3.dylib")
-change_runtime_dependency("${APP_BIN}" "@OPENSSL_SSL_LIBRARY_REAL@" "${FRAMEWORKS_REF}/libssl.3.dylib")
-change_runtime_dependency("${RUNTIME_LIB_DIR}/libmongoc2.2.dylib" "@ZSTD_RUNTIME_LIBRARY@" "${FRAMEWORKS_REF}/libzstd.1.dylib")
-change_runtime_dependency("${RUNTIME_LIB_DIR}/libmongoc2.2.dylib" "/opt/homebrew/opt/zstd/lib/libzstd.1.dylib" "${FRAMEWORKS_REF}/libzstd.1.dylib")
+        if(NOT _dep_path OR NOT EXISTS "${_dep_path}")
+            message(WARNING "cannot bundle ${_dep} (needed by ${_current})")
+            continue()
+        endif()
+
+        set(_target "${RUNTIME_LIB_DIR}/${_dep_name}")
+        if(NOT EXISTS "${_target}")
+            run_tool("${CMAKE_COMMAND}" -E copy_if_different "${_dep_path}" "${_target}")
+            run_tool(chmod u+w "${_target}")
+            list(APPEND _queue "${_target}")
+        endif()
+
+        change_runtime_dependency("${_current}" "${_dep}" "${FRAMEWORKS_REF}/${_dep_name}")
+        set_runtime_id("${_target}" "${FRAMEWORKS_REF}/${_dep_name}")
+    endforeach()
+endwhile()
 
 file(GLOB_RECURSE BUNDLE_DYLIBS "${APP_ROOT}/*.dylib")
 foreach(bundle_binary "${APP_BIN}" "${QT_WEBENGINE_PROCESS}" ${BUNDLE_DYLIBS})

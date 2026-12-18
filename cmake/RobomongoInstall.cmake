@@ -202,24 +202,37 @@ elseif(SYSTEM_MACOSX)
 
     set(MONGOCXX_RUNTIME_LIBRARY "${MONGOCXX_LIBDIR}/libmongocxx._noabi.dylib")
     set(BSONCXX_RUNTIME_LIBRARY "${BSONCXX_LIBDIR}/libbsoncxx._noabi.dylib")
-    find_file(MONGOC2_RUNTIME_LIBRARY NAMES libmongoc2.2.dylib
-        PATHS "/opt/homebrew/opt/mongo-c-driver/lib" "/usr/local/opt/mongo-c-driver/lib")
-    find_file(BSON2_RUNTIME_LIBRARY NAMES libbson2.2.dylib
-        PATHS "/opt/homebrew/opt/mongo-c-driver/lib" "/usr/local/opt/mongo-c-driver/lib")
-    find_file(ZSTD_RUNTIME_LIBRARY NAMES libzstd.1.dylib
-        PATHS "/opt/homebrew/opt/zstd/lib" "/usr/local/opt/zstd/lib")
 
+    # The C++ driver is required; the legacy C driver, zstd and OpenSSL are not
+    # listed here because RobomongoMacBundleRuntime.cmake copies whatever
+    # otool -L reports, by real name. That covers the drivers built from source
+    # in CI (libmongoc-1.0, static OpenSSL, no zstd) as well as the Homebrew
+    # setup (libmongoc2.2, libzstd, shared OpenSSL).
     foreach(required_runtime
             MACDEPLOYQT_EXECUTABLE
             MONGOCXX_RUNTIME_LIBRARY
-            BSONCXX_RUNTIME_LIBRARY
-            MONGOC2_RUNTIME_LIBRARY
-            BSON2_RUNTIME_LIBRARY
-            ZSTD_RUNTIME_LIBRARY)
+            BSONCXX_RUNTIME_LIBRARY)
         if(NOT EXISTS "${${required_runtime}}")
-            message(FATAL_ERROR "Required macOS runtime file is missing: ${required_runtime}")
+            message(FATAL_ERROR
+                "Required macOS runtime file is missing: ${required_runtime}=${${required_runtime}}")
         endif()
     endforeach()
+
+    set(MACOS_DEP_SEARCH_DIRS
+        ${OPENSSL_LIBRARY_DIR}
+        ${MONGOCXX_LIBDIR}
+        ${BSONCXX_LIBDIR}
+        ${MONGOC_LEGACY_LIBDIR}
+        ${BSON_LEGACY_LIBDIR}
+        "/opt/homebrew/opt/mongo-c-driver/lib"
+        "/opt/homebrew/opt/mongo-cxx-driver/lib"
+        "/opt/homebrew/opt/zstd/lib"
+        "/opt/homebrew/lib"
+        "/usr/local/opt/mongo-c-driver/lib"
+        "/usr/local/opt/mongo-cxx-driver/lib"
+        "/usr/local/opt/zstd/lib"
+        "/usr/local/lib")
+    list(REMOVE_DUPLICATES MACOS_DEP_SEARCH_DIRS)
 
     configure_file(
         "${CMAKE_SOURCE_DIR}/cmake/RobomongoMacBundleRuntime.cmake.in"
