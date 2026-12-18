@@ -1,53 +1,58 @@
 Download latest version:
 https://github.com/hector-avila/robomongo/releases
 
-robomongo 2.1.0 (this fork)
-  New Features:
-  - AI assistant dock (OpenRouter): analyze a collection, generate queries and
-    aggregations, explain queries and errors, apply results to the editor
-  - Saved AI conversations per database/collection, reusable across environments
-  - Master password: the whole catalog, the credentials and the saved AI
-    conversations are encrypted on disk (AES-256-GCM, scrypt KDF)
-  - Configurable auto-lock (visual lock that keeps connections and queries open)
-  - Connections backup: encrypted export/restore with passphrase, optional AI
-    conversations and a before/after comparison table for conflicts
-  - Shell startup script (rc.js): single script in ~/.robomongo, editable from
-    Preferences, encrypted with the master password, included in backups, and
-    .mongorc.js is no longer loaded separately
-  - Import of legacy shell scripts (~/.mongorc.js, ~/.robomongorc.js) offered
-    once when the master password is created, or manually from the preferences
-  - Preferences is reachable from Options, with tabs (General, AI Assistant,
-    Security, Shell script)
-  - Time zones: pick in the preferences which zones appear in
-    Options -> Display Dates In; the menu shows UTC plus the enabled zones
-  - Connections dialog: icon-only actions, backup buttons visible
-  - Data directory moved to ~/.robomongo, importing the old ~/.3T content
-    without modifying it
-  - Linux x86-64 support
-  Fixes:
-  - Paging works on modern MongoDB servers: TLS and replica-set connections now
-    use the modern driver for reads
-  - Pager arrows are disabled on the first and last page instead of showing an
-    alert, and an empty page keeps the current result grid
-  - Main window starts maximized, including behind the connections dialog
-  - Data and index sizes refresh available from the explorer toolbar
-  - The AI Assistant panel starts hidden (open it with the robot button)
-  - Tab close buttons keep a fixed size on hover, so the tab label no longer
-    jumps or looks like the icon appears out of nowhere
-  - Dates are rendered with the correct offset for the selected zone
-    (including daylight saving transitions)
-  - Shell script errors are reported in the log instead of failing silently
-  Other:
-  - Rebranded as robomongo, with the original robomongo icon
-  - Removed the startup splash screen and the revival startup tab
-  - Removed unused artifacts, dead code, obsolete docs and vendored sources
-  - ~/.robomongo is restricted to the owner (0700) and sensitive files to 0600
-  - Self-contained Linux x86-64 bundle: the legacy MongoDB 4.2 shell and the
-    libraries it needs are included, so nothing else has to be installed
-  - GitHub Actions builds the bundle on v* tags and pull requests and publishes
-    it, with its SHA256, on the Releases page
-  - Documented the encryption design in docs/ENCRYPTION.md and the shell startup
-    script in docs/SHELL_RC.md
+## 2.1.0 / Dec 26, 2026
+
+### New Features
+
+- **AI assistant** (OpenRouter): analyze a collection, generate queries and
+  aggregations, explain queries and errors, and apply the results to the editor
+- **Saved AI conversations** per database/collection, reusable across environments
+- **Master password**: the whole catalog, the credentials and the saved AI
+  conversations are encrypted on disk (AES-256-GCM, scrypt KDF)
+- **Configurable auto-lock**: a visual lock that keeps connections and queries open
+- **Connections backup**: encrypted export/restore with a passphrase, optional AI
+  conversations, and a before/after comparison table for conflicts
+- **Shell startup script** (`rc.js`): a single script in `~/.robomongo`, editable
+  from Preferences, encrypted with the master password and included in backups;
+  `.mongorc.js` is no longer loaded separately
+- **Import of legacy shell scripts** (`~/.mongorc.js`, `~/.robomongorc.js`),
+  offered once when the master password is created, or manually from Preferences
+- **Preferences** reachable from *Options*, with tabs: General, AI Assistant,
+  Security and Shell script
+- **Time zones**: choose in Preferences which zones appear under *Options →
+  Display Dates In*; the menu shows UTC plus the enabled zones
+- **Connections dialog**: icon-only actions and visible backup buttons
+- **Data directory** moved to `~/.robomongo`, importing the old `~/.3T` content
+  without modifying it
+- **Linux x86-64** support
+
+### Fixes
+
+- Paging works on modern MongoDB servers: TLS and replica-set connections now use
+  the modern driver for reads
+- Pager arrows are disabled on the first and last page instead of showing an
+  alert, and an empty page keeps the current result grid
+- Main window starts maximized, including behind the connections dialog
+- Data and index sizes refresh available from the explorer toolbar
+- The AI Assistant panel starts hidden; open it with the robot button
+- Tab close buttons keep a fixed size on hover, so the tab label no longer jumps
+- Dates are rendered with the correct offset for the selected zone, including
+  daylight saving transitions
+- Shell script errors are reported in the log instead of failing silently
+
+### Other
+
+- Rebranded as **robomongo**, with the original icon
+- Removed the startup splash screen and the revival startup tab
+- Removed unused artifacts, dead code, obsolete docs and vendored sources
+- `~/.robomongo` is restricted to the owner (`0700`) and sensitive files to `0600`
+- Self-contained Linux x86-64 bundle: the legacy MongoDB 4.2 shell and the
+  libraries it needs are included, so nothing else has to be installed
+- GitHub Actions builds the bundles on `v*` tags and pull requests, and publishes
+  them with their SHA256 on the Releases page
+- Documented the encryption design in `docs/ENCRYPTION.md` and the shell startup
+  script in `docs/SHELL_RC.md`
 
 robomongo 2.0.0
   Source: https://github.com/reginaldoroge/robomongo
