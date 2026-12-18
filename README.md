@@ -135,8 +135,6 @@ Binaries are built by GitHub Actions and published as workflow artifacts; on a
 | macOS arm64 | `robomongo-<version>-macos-arm64.tar.gz` | set the `MACOS_RUNNER=macos-15` repository variable |
 | Windows x64 | *(none)* | not built by CI: build it yourself, see [docs/BuildRobo3TOnWindows.md](docs/BuildRobo3TOnWindows.md) |
 
-See [docs/CI.md](docs/CI.md) for the details and caveats of each platform.
-
 See [docs/CI.md](docs/CI.md) for the pipeline details, caching and how to run the
 same steps locally.
 
