@@ -11,10 +11,12 @@ name: build-linux
 #
 # Artifacts: robomongo-<version>-linux-x86_64.tar.gz (+ .sha256)
 # On a v* tag the tarball is also attached to the GitHub Release.
+#
+# Commits pushed to master do NOT start a build (it is ~40 min of CI): a build
+# runs only for a v* tag, a pull request, or a manual run from the Actions tab.
 
 on:
   push:
-    branches: [master, main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

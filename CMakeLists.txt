@@ -56,7 +56,12 @@ find_package(MongoCxx REQUIRED)
 find_package(OpenSSL REQUIRED)
 
 if (SYSTEM_MACOSX)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET 10.14)
+    # Do not override what the caller passed: the macOS CI builds the legacy
+    # shell for 11.0, and linking it into an app marked 10.14 only produces
+    # "built for newer macOS version" warnings.
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET 10.14)
+    endif()
     find_package(Qt5MacExtras REQUIRED)
 endif()
 

@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+#
+# Portability patch for building the legacy robomongo-shell (MongoDB 4.2) on
+# macOS with a modern toolchain. Applies to both x86_64 and arm64; the arm64
+# specific mozjs-60 bits live in bin/patch-robomongo-shell-v42-macos-arm64.
+#
+# Idempotent: running it twice is a no-op.
+#
+# Usage:
+#     bin/patch-robomongo-shell-v42-macos build/deps/robomongo-shell-v4.2
+#
+set -euo pipefail
+
+shell_dir="${1:-build/deps/robomongo-shell-v4.2}"
+
+if [[ ! -d "${shell_dir}/buildscripts" ]]; then
+    echo "robomongo-shell v4.2 source not found: ${shell_dir}" >&2
+    exit 1
+fi
+
+python3 - "${shell_dir}" <<'PY'
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1])
+
+def patch_moduleconfig() -> None:
+    """`imp` was removed in Python 3.12; use importlib instead."""
+    path = root / "buildscripts" / "moduleconfig.py"
+    text = path.read_text()
+    # "import imp" is a prefix of "import importlib.util", so match the line.
+    if not re.search(r"^import imp$", text, re.M):
+        print("moduleconfig.py: already patched")
+        return
+
+    old = (
+        '                module = imp.load_module("module_" + name, fp, build_py,\n'
+        '                                         (".py", "r", imp.PY_SOURCE))'
+    )
+    new = (
+        '                spec = importlib.util.spec_from_file_location(\n'
+        '                    "module_" + name, build_py)\n'
+        '                module = importlib.util.module_from_spec(spec)\n'
+        '                spec.loader.exec_module(module)'
+    )
+    if old not in text:
+        raise SystemExit("moduleconfig.py: imp.load_module call not found")
+
+    text = re.sub(r"^import imp$", "import importlib.util", text, count=1, flags=re.M)
+    text = text.replace(old, new, 1)
+    path.write_text(text)
+    print("moduleconfig.py: imp -> importlib.util")
+
+def patch_boost_unary_function() -> None:
+    """libc++ removed std::unary_function, which boost 1.70 still uses."""
+    path = root / "src" / "third_party" / "boost-1.70.0" / "boost" / "container_hash" / "hash.hpp"
+    if not path.is_file():
+        print("hash.hpp: not found, skipping")
+        return
+
+    text = path.read_text()
+    if "std::unary_function" not in text:
+        print("hash.hpp: already patched")
+        return
+
+    old = (
+        "        template <typename T>\n"
+        "        struct hash_base : std::unary_function<T, std::size_t> {};"
+    )
+    new = (
+        "        template <typename T>\n"
+        "        struct hash_base\n"
+        "        {\n"
+        "            typedef T argument_type;\n"
+        "            typedef std::size_t result_type;\n"
+        "        };"
+    )
+    if old not in text:
+        raise SystemExit("hash.hpp: hash_base definition not found")
+
+    path.write_text(text.replace(old, new, 1))
+    print("hash.hpp: std::unary_function -> typedefs")
+
+def patch_exclusive_data() -> None:
+    """`lock` is a method here; the member is `lock_` (clang rejects rhs.lock)."""
+    path = root / "src" / "third_party" / "mozjs-60" / "extract" / "js" / "src" \
+        / "threading" / "ExclusiveData.h"
+    if not path.is_file():
+        print("ExclusiveData.h: not found, skipping")
+        return
+
+    text = path.read_text()
+    old = "      : lock_(mozilla::Move(rhs.lock))"
+    new = "      : lock_(mozilla::Move(rhs.lock_))"
+    if new in text:
+        print("ExclusiveData.h: already patched")
+        return
+    if old not in text:
+        raise SystemExit("ExclusiveData.h: lock_ initializer not found")
+    path.write_text(text.replace(old, new, 1))
+    print("ExclusiveData.h: rhs.lock -> rhs.lock_")
+
+
+def patch_zlib_zutil() -> None:
+    """TARGET_OS_MAC is 1 on macOS, so zlib took the "classic Mac" branch."""
+    path = root / "src" / "third_party" / "zlib-1.2.11" / "zutil.h"
+    if not path.is_file():
+        print("zutil.h: not found, skipping")
+        return
+
+    text = path.read_text()
+    old = "#if defined(MACOS) || defined(TARGET_OS_MAC)"
+    new = "#if (defined(MACOS) || defined(TARGET_OS_MAC)) && !defined(__APPLE__)"
+    if new in text:
+        print("zutil.h: already patched")
+        return
+    if old not in text:
+        raise SystemExit("zutil.h: MACOS/TARGET_OS_MAC guard not found")
+    path.write_text(text.replace(old, new, 1))
+    print("zutil.h: MACOS guard excludes __APPLE__")
+
+
+patch_moduleconfig()
+patch_boost_unary_function()
+patch_exclusive_data()
+patch_zlib_zutil()
+PY
+
+echo "robomongo-shell macOS patch applied to ${shell_dir}"

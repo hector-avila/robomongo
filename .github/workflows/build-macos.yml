@@ -1,19 +1,51 @@
 name: build-macos
 
-# macOS arm64 bundle (experimental, manual trigger only).
+# macOS bundle (experimental).
 #
-# The recipe mirrors docs/ARM_PORT.md and build-linux.yml, but it has NOT been
-# verified end to end in this repository yet:
-#   * Qt comes from the Homebrew formula (qt@5)
-#   * mongocxx via the Homebrew mongo-cxx-driver formula; if that formula is not
-#     available the step falls back to building it from source
-#   * OpenSSL 1.1.1w is compiled from source (the shell and FindOpenSSL need it)
-#   * the legacy shell is patched with bin/patch-robomongo-shell-v42-macos-arm64
+# The recipe mirrors docs/ARM_PORT.md and build-linux.yml:
+#   * Qt 5.15.2 comes from jurplel/install-qt-action: the Homebrew qt@5 formula
+#     is disabled (Qt 5.15 is EOL) and Qt ships no arm64 5.15 binaries
+#   * libmongoc 1.28 and mongocxx 3.10 are compiled from source into
+#     build/ci-deps/install: Homebrew ships no bottles for Intel macOS any more,
+#     and building mongo-c-driver through it pulls sphinx-doc
+#   * OpenSSL 1.1.1w is compiled from source (the shell and FindOpenSSL need 1.1
+#     and the Homebrew formula is gone)
+#   * SCons 3.1.2 in a venv: the PyPI wheel ships no engine files and SCons 4
+#     is too new for the MongoDB 4.2 SConstruct
+#   * the legacy shell is built from source and patched with
+#     bin/patch-robomongo-shell-v42-macos (imp -> importlib, needed on modern
+#     Python); on arm64 bin/patch-robomongo-shell-v42-macos-arm64 adds the
+#     mozjs-60 bits
 #
-# Trigger it manually from the Actions tab once you are ready to iterate.
+# Runner label: GitHub retires macOS images, and a retired label does not fail
+# fast, the job just sits at
+#
+#   Waiting for a runner to pick up this job...
+#
+# (macos-13 and macos-14 are gone; the current labels are macos-15-intel and
+# macos-26-intel for Intel, macos-15, macos-26, macos-latest and xcode-27 for
+# arm64). The label is therefore configurable without touching this file:
+#   * repository variable MACOS_RUNNER (Settings -> Variables), or
+#   * the `runner` input on a manual run.
+# Default: macos-15-intel (x86_64), which is listed for both public and private
+# repositories; the bundle runs on Apple Silicon through Rosetta 2. Set
+# MACOS_RUNNER=macos-15 for a native arm64 build.
+#
+# A v* tag builds it and attaches the tarball to the GitHub Release.
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label (macos-15-intel, macos-15, macos-26...)"
+        required: false
+        default: ""
+
+# Needed by the release step: the default GITHUB_TOKEN is read-only.
+permissions:
+  contents: write
 
 concurrency:
   group: build-macos-${{ github.ref }}
@@ -25,12 +57,40 @@ env:
 
 jobs:
   macos:
-    name: macOS arm64
-    runs-on: macos-14
+    name: macOS
+    runs-on: ${{ github.event.inputs.runner || vars.MACOS_RUNNER || 'macos-15-intel' }}
     timeout-minutes: 240
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Python 3.9 for SCons
+        # SCons 3.1.2 is from 2019: its launcher looks for the engine in fixed
+        # lib/scons-<version> paths that a modern pip install does not create,
+        # and it does not import under Python 3.15 anyway. The runner's 3.9 also
+        # satisfies the CMake and pyinstaller-free parts of this job.
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Record the interpreter and its build dependencies
+        run: |
+          PYTHON_BIN="$(python3 -c 'import sys; print(sys.executable)')"
+          echo "PYTHON_BIN=$PYTHON_BIN" >> "$GITHUB_ENV"
+          "$PYTHON_BIN" -VV
+          "$PYTHON_BIN" -c "import imp" 2>/dev/null ||
+            echo "::warning::this interpreter has no imp module; moduleconfig.py is patched instead"
+
+          # Build-time Python dependencies of MongoDB 4.2, found by scanning the
+          # scripts SCons actually runs (src/mongo/** and buildscripts/idl):
+          #   psutil, yaml      -> SConstruct and the IDL generator
+          #   Cheetah3 (Cheetah)-> src/mongo/base/generate_error_codes.py
+          #   setuptools        -> keeps distutils importable on Python 3.12+
+          # The Linux container gets psutil/yaml from apt; Cheetah it builds
+          # from source in its own step.
+          "$PYTHON_BIN" -m pip install --disable-pip-version-check --quiet \
+            psutil pyyaml "Cheetah3" setuptools
+          "$PYTHON_BIN" -c "import psutil, yaml, distutils, Cheetah.Template; print('build deps OK')"
 
       - name: Read project version
         id: version
@@ -38,48 +98,217 @@ jobs:
           V=$(grep -E 'set\(PROJECT_VERSION_(MAJOR|MINOR|PATCH) "' CMakeLists.txt | cut -d'"' -f2 | paste -sd. -)
           echo "value=$V" >> "$GITHUB_OUTPUT"
 
-      - name: Install Homebrew packages
+      - name: Detect target architecture
         run: |
-          brew update
-          brew install cmake pkg-config qt@5 openssl@1.1 scons libmongoc
+          case "${{ runner.arch }}" in
+            ARM64)
+              echo "PLATFORM=macos-arm64" >> "$GITHUB_ENV"
+              echo "DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
+              echo "OPENSSL_TARGET=darwin64-arm64-cc" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "PLATFORM=macos-x86_64" >> "$GITHUB_ENV"
+              echo "DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
+              echo "OPENSSL_TARGET=darwin64-x86_64-cc" >> "$GITHUB_ENV"
+              ;;
+          esac
+          cat "$GITHUB_ENV" | tail -3
 
-      - name: Install mongocxx (Homebrew formula, else from source)
+      - name: Toolchain
         run: |
-          if brew install mongo-cxx-driver; then
-            echo "mongocxx installed with Homebrew"
-          else
-            echo "::warning::mongo-cxx-driver formula unavailable; building mongocxx from source"
-            SRC="$RUNNER_TEMP/mongo-cxx-driver"
+          # No `brew update` and no Homebrew bottles: as of September 2026
+          # Homebrew ships no bottles for Intel macOS, so anything installed from
+          # there is compiled from source and drags in unrelated packages.
+          #
+          # CMake is pinned below 4 on purpose: mongo-c-driver 1.28 passes
+          # CMAKE_CXX_LINK_EXECUTABLE through try_compile, which CMake 4 parses
+          # as a compiler warning category and refuses to configure
+          # ("The warning category ... is not known").
+          python3 -m venv "$RUNNER_TEMP/cmake-venv"
+          "$RUNNER_TEMP/cmake-venv/bin/pip" install --disable-pip-version-check --quiet "cmake<4"
+          # keep it first in PATH for the remaining steps
+          echo "$RUNNER_TEMP/cmake-venv/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/cmake-venv/bin:$PATH"
+          cmake --version | head -1
+          command -v pkg-config >/dev/null || brew install pkgconf
+          pkg-config --version
+      - name: Install Qt 5.15.2 (x86_64)
+        if: env.PLATFORM == 'macos-x86_64'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.15.2"
+          arch: clang_64
+          cache: true
+
+      - name: Qt 5 (arm64 has no prebuilt binaries)
+        if: env.PLATFORM == 'macos-arm64'
+        run: |
+          # The qt@5 formula is disabled (Qt 5.15 is EOL) and Qt ships no arm64
+          # 5.15 binaries, so an arm64 build would have to compile Qt first.
+          brew install qt@5 || {
+            echo "::error::Qt 5 is not available for arm64: the qt@5 formula is"
+            echo "::error::disabled and Qt has no arm64 5.15 binaries. Use the"
+            echo "::error::macos-15-intel runner (the bundle still runs on Apple"
+            echo "::error::Silicon through Rosetta 2)."
+            exit 1
+          }
+          echo "QT_ROOT_DIR=$(brew --prefix qt@5)" >> "$GITHUB_ENV"
+
+      - name: Build OpenSSL 1.1.1w from source
+        run: |
+          # The openssl@1.1 formula is gone and Homebrew has no Intel bottles, so
+          # this is the only reliable source. The shell and FindOpenSSL need 1.1.
+          if [[ -f "$DEPS_ROOT/openssl/lib/libssl.dylib" ]]; then
+            echo "OpenSSL already built"
+            exit 0
+          fi
+          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors \
+            https://www.openssl.org/source/openssl-1.1.1w.tar.gz |
+            tar xz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/openssl-1.1.1w"
+          # shared, not no-shared: cmake/FindOpenSSL.cmake expects
+          # libssl.dylib/libcrypto.dylib on macOS (the Linux build is shared too)
+          ./Configure --prefix="$DEPS_ROOT/openssl" \
+            --openssldir="$DEPS_ROOT/openssl/ssl" \
+            shared no-tests -mmacosx-version-min="$DEPLOYMENT_TARGET" \
+            "$OPENSSL_TARGET"
+          make -j"$(sysctl -n hw.ncpu)" > /dev/null
+          make install_sw > /dev/null
+          for lib in libssl.dylib libcrypto.dylib; do
+            test -f "$DEPS_ROOT/openssl/lib/$lib" || {
+              echo "::error::OpenSSL did not produce $lib"
+              ls "$DEPS_ROOT/openssl/lib"
+              exit 1
+            }
+          done
+          echo "OPENSSL_PREFIX=$DEPS_ROOT/openssl" >> "$GITHUB_ENV"
+
+      - name: Build libmongoc and mongocxx from source
+        run: |
+          # bin/ci/build-deps-linux.sh equivalent: Homebrew cannot build
+          # mongo-c-driver on Intel any more (it pulls sphinx-doc, which needs a
+          # pip the image no longer has), so both drivers are compiled here.
+          set -euo pipefail
+          JOBS="$(sysctl -n hw.ncpu)"
+          export MACOSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET"
+
+          C_SRC="$RUNNER_TEMP/mongo-c-driver"
+          if [[ ! -f "$DEPS_ROOT/install/lib/libmongoc-1.0.dylib" ]]; then
+            git clone --depth 1 --branch 1.28.0 \
+              https://github.com/mongodb/mongo-c-driver.git "$C_SRC"
+            cmake -S "$C_SRC" -B "$C_SRC/build" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$DEPS_ROOT/install" \
+              -DOPENSSL_ROOT_DIR="$OPENSSL_PREFIX" \
+              -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF \
+              -DENABLE_STATIC=OFF -DENABLE_SASL=OFF \
+              -DENABLE_SNAPPY=OFF -DENABLE_ZSTD=OFF \
+              -DENABLE_CLIENT_SIDE_ENCRYPTION=OFF
+            cmake --build "$C_SRC/build" -j"$JOBS"
+            cmake --install "$C_SRC/build"
+          fi
+
+          CXX_SRC="$RUNNER_TEMP/mongo-cxx-driver"
+          if [[ ! -f "$DEPS_ROOT/install/lib/pkgconfig/libmongocxx.pc" ]]; then
             git clone --depth 1 --branch releases/v3.10 \
-              https://github.com/mongodb/mongo-cxx-driver.git "$SRC"
-            cmake -S "$SRC" -B "$SRC/build" \
+              https://github.com/mongodb/mongo-cxx-driver.git "$CXX_SRC"
+            cmake -S "$CXX_SRC" -B "$CXX_SRC/build" \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_INSTALL_PREFIX="$DEPS_ROOT/install" \
               -DCMAKE_CXX_STANDARD=17 \
-              -DCMAKE_CXX_FLAGS="-w"
-            cmake --build "$SRC/build" -j"$(sysctl -n hw.ncpu)"
-            cmake --install "$SRC/build"
+              -DCMAKE_CXX_FLAGS="-w" \
+              -DBUILD_TESTING=OFF \
+              -DCMAKE_PREFIX_PATH="$DEPS_ROOT/install" \
+              -DOPENSSL_ROOT_DIR="$OPENSSL_PREFIX"
+            cmake --build "$CXX_SRC/build" -j"$JOBS"
+            cmake --install "$CXX_SRC/build"
           fi
+          ls "$DEPS_ROOT/install/lib/pkgconfig"
+
+      - name: Fetch SCons 3.1.2 engine
+        run: |
+          # The sdist ships engine/ with the SCons package inside; putting that
+          # on PYTHONPATH avoids the broken console script entirely.
+          URL="https://files.pythonhosted.org/packages/source/s/scons/scons-3.1.2.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors \
+            "$URL" | tar xz -C "$RUNNER_TEMP" || {
+            python3 -m pip download --disable-pip-version-check --no-deps \
+              --no-binary :all: -d "$RUNNER_TEMP" "scons==3.1.2"
+            tar xzf "$RUNNER_TEMP/scons-3.1.2.tar.gz" -C "$RUNNER_TEMP"
+          }
+          test -d "$RUNNER_TEMP/scons-3.1.2/engine/SCons" || {
+            echo "::error::SCons engine not found in the sdist"
+            exit 1
+          }
+          printf '%s\n' "import sys" "from SCons.Script import main" "sys.exit(main())" \
+            > "$RUNNER_TEMP/scons.py"
+          echo "PYTHONPATH=$RUNNER_TEMP/scons-3.1.2/engine" >> "$GITHUB_ENV"
+          PYTHONPATH="$RUNNER_TEMP/scons-3.1.2/engine" "${PYTHON_BIN:-python3}" -c \
+            "import SCons.Script; print('SCons', SCons.__version__)"
 
       - name: Cache legacy shell
         id: cache-shell
         uses: actions/cache@v4
         with:
           path: ${{ env.SHELL_DIR }}
-          key: shell-macos-arm64-v4.2-${{ hashFiles('bin/patch-robomongo-shell-v42-macos-arm64') }}
+          key: shell-${{ env.PLATFORM }}-v4.2-${{ hashFiles('bin/patch-robomongo-shell-v42-macos', 'bin/patch-robomongo-shell-v42-macos-arm64') }}
 
       - name: Build legacy shell
         if: steps.cache-shell.outputs.cache-hit != 'true'
         run: |
-          git clone --depth 1 --branch roboshell-v4.2 \
-            https://github.com/paralect/robomongo-shell.git "$SHELL_DIR"
+          set -euo pipefail
+          # The shell checkout is large and GitHub sometimes drops the
+          # connection mid-clone ("RPC failed; curl 56 Recv failure: Operation
+          # timed out"), so raise the buffers and retry instead of failing the
+          # whole build on a network hiccup.
+          git config --global http.postBuffer 524288000
+          git config --global http.lowSpeedLimit 1000
+          git config --global http.lowSpeedTime 300
+          for attempt in 1 2 3 4; do
+            if git clone --depth 1 --single-branch --branch roboshell-v4.2 \
+                 https://github.com/paralect/robomongo-shell.git "$SHELL_DIR"; then
+              break
+            fi
+            echo "::warning::clone attempt $attempt failed, retrying in $((attempt * 15))s"
+            rm -rf "$SHELL_DIR"
+            sleep $((attempt * 15))
+          done
+          test -d "$SHELL_DIR/src/mongo" || {
+            echo "::error::could not clone robomongo-shell after 4 attempts"
+            exit 1
+          }
           git -C "$SHELL_DIR" tag r4.2.0
-          bin/patch-robomongo-shell-v42-macos-arm64 "$SHELL_DIR"
+          # imp -> importlib (Python 3.12+) and, on arm64, the mozjs-60 bits.
+          bin/patch-robomongo-shell-v42-macos "$SHELL_DIR"
+          if [[ "$PLATFORM" == "macos-arm64" ]]; then
+            bin/patch-robomongo-shell-v42-macos-arm64 "$SHELL_DIR"
+          fi
           cd "$SHELL_DIR"
-          python3 -m SCons mongo MONGO_VERSION=4.2.0 --release -j"$(sysctl -n hw.ncpu)" \
+          # _HAS_AUTO_PTR_ETC=0 is what makes boost 1.70 skip std::unary_function
+          # (removed in libc++) and std::auto_ptr; the patch script rewrites the
+          # hash_base definition as well, so either path works.
+          #
+          # SCons builds targets in parallel and only prints a summary, so the
+          # real compiler error gets lost among the "N warnings generated" lines.
+          # Keep the whole log and print a digest on failure.
+          set +e
+          "${PYTHON_BIN:-python3}" "$RUNNER_TEMP/scons.py" mongo MONGO_VERSION=4.2.0 \
+            --release -j"$(sysctl -n hw.ncpu)" \
             --link-model=object --disable-warnings-as-errors --cxx-std=17 \
-            CCFLAGS='-mmacosx-version-min=11.0 -Wno-enum-constexpr-conversion' \
-            LINKFLAGS='-mmacosx-version-min=11.0'
+            CCFLAGS="-mmacosx-version-min=$DEPLOYMENT_TARGET -Wno-enum-constexpr-conversion -D_HAS_AUTO_PTR_ETC=0" \
+            LINKFLAGS="-mmacosx-version-min=$DEPLOYMENT_TARGET" 2>&1 |
+            tee "$RUNNER_TEMP/scons.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::the legacy shell build failed (exit $status)"
+            echo "--- distinct compiler errors (count x message) ---"
+            grep -oE "error: .*" "$RUNNER_TEMP/scons.log" | sort | uniq -c |
+              sort -rn | head -30 || true
+            echo "--- first error with context ---"
+            grep -n -m1 -B8 -A20 "error:" "$RUNNER_TEMP/scons.log" || true
+            exit "$status"
+          fi
 
       - name: Ensure shell checkout is tagged
         run: |
@@ -87,17 +316,16 @@ jobs:
 
       - name: Configure
         run: |
-          QT_PREFIX="$(brew --prefix qt@5)"
-          OSSL_PREFIX="$(brew --prefix openssl@1.1)"
-          MONGO_CXX_PREFIX="$(brew --prefix mongo-cxx-driver 2>/dev/null || true)"
-          # cmake/FindMongoCxx.cmake resolves the driver through pkg-config.
-          export PKG_CONFIG_PATH="${MONGO_CXX_PREFIX}/lib/pkgconfig:$DEPS_ROOT/install/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          QT_PREFIX="${QT_ROOT_DIR:-$(brew --prefix qt@5)}"
+          # cmake/FindMongoCxx.cmake resolves the driver through pkg-config, and
+          # both drivers are installed under $DEPS_ROOT/install.
+          export PKG_CONFIG_PATH="$DEPS_ROOT/install/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           cmake -S . -B build/release \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$PWD/build/release/install" \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-            -DCMAKE_PREFIX_PATH="$SHELL_DIR;$OSSL_PREFIX;$QT_PREFIX;$DEPS_ROOT/install${MONGO_CXX_PREFIX:+;$MONGO_CXX_PREFIX}" \
-            -DOPENSSL_ROOT_DIR="$OSSL_PREFIX"
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET" \
+            -DCMAKE_PREFIX_PATH="$SHELL_DIR;$OPENSSL_PREFIX;$QT_PREFIX;$DEPS_ROOT/install" \
+            -DOPENSSL_ROOT_DIR="$OPENSSL_PREFIX"
 
       - name: Build
         run: cmake --build build/release -j"$(sysctl -n hw.ncpu)"
@@ -105,17 +333,44 @@ jobs:
       - name: Install
         run: cmake --install build/release
 
+      - name: Smoke test (the app bundle exists)
+        run: |
+          test -d build/release/install/robomongo.app || {
+            echo "::error::robomongo.app was not installed"
+            ls -R build/release/install | head -50
+            exit 1
+          }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+            build/release/install/robomongo.app/Contents/Info.plist
+
       - name: Package
         run: |
           V="${{ steps.version.outputs.value }}"
+          NAME="robomongo-${V}-${PLATFORM}.tar.gz"
           mkdir -p build/package
-          tar -czf "build/package/robomongo-${V}-macos-arm64.tar.gz" \
-            -C build/release/install .
-          (cd build/package && shasum -a 256 *.tar.gz > shasum.txt)
+          tar -czf "build/package/$NAME" -C build/release/install .
+          (cd build/package && shasum -a 256 "$NAME" > "$NAME.sha256")
+          ls -lh build/package
+
+      - name: Upload the shell build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-build-log
+          path: ${{ runner.temp }}/scons.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
-          name: robomongo-${{ steps.version.outputs.value }}-macos-arm64
+          name: robomongo-${{ steps.version.outputs.value }}-${{ env.PLATFORM }}
           path: build/package/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/package/*
+          fail_on_unmatched_files: true
