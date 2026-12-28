@@ -150,6 +150,18 @@ if(SYSTEM_LINUX)
     install_qt_lib(XcbQpa DBus)
     install_qt_plugins(
         QXcbIntegrationPlugin)
+
+    # Input methods. Qt looks for these plugins inside the bundle, so without
+    # them composition does not work at all: with a layout such as "English
+    # (United States, International)" the apostrophe is a dead key and typing it
+    # does nothing unless the user reaches for Ctrl+' to bypass composition.
+    foreach(_input_context
+            QComposePlatformInputContextPlugin
+            QIbusPlatformInputContextPlugin)
+        if(TARGET Qt5::${_input_context})
+            install_qt_plugins(${_input_context})
+        endif()
+    endforeach()
         
     # robomongo Linux fix: do not hardcode the libstdc++ minor version
     # (e.g. 6.0.28); resolve the real file behind libstdc++.so.6 instead.

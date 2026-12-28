@@ -1,6 +1,14 @@
 Download latest version:
 https://github.com/hector-avila/robomongo/releases
 
+## 2.1.1 / Dec 28, 2026
+
+### Fixes
+
+- **Linux input methods**: the bundle now ships Qt's input method plugins, so
+  dead keys work again: typing `'` no longer needs `Ctrl+'` and accented letters
+  can be composed.
+
 ## 2.1.0 / Dec 26, 2026
 
 ### New Features

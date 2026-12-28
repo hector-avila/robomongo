@@ -281,8 +281,10 @@ elseif(SYSTEM_MACOSX)
         MACOSX_BUNDLE_BUNDLE_NAME "robomongo"
         MACOSX_BUNDLE_GUI_IDENTIFIER "robomongo"
         MACOSX_BUNDLE_INFO_STRING "robomongo ${PROJECT_VERSION}. Revival build, ${CURRENT_YEAR}"
-        MACOSX_BUNDLE_SHORT_VERSION "${PROJECT_VERSION}"
-        MACOSX_BUNDLE_LONG_VERSION "${PROJECT_VERSION}"
+        # CMake substitutes the *_STRING variants into Info.plist; without the
+        # suffix both keys end up empty in the bundle.
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_LONG_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_COPYRIGHT "Revival build based on Robo 3T sources, ${CURRENT_YEAR}"
         MACOSX_BUNDLE_ICON_FILE "robomongo")

@@ -340,8 +340,13 @@ jobs:
             ls -R build/release/install | head -50
             exit 1
           }
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
-            build/release/install/robomongo.app/Contents/Info.plist
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+            build/release/install/robomongo.app/Contents/Info.plist)
+          echo "CFBundleShortVersionString=$VERSION"
+          test -n "$VERSION" || {
+            echo "::error::CFBundleShortVersionString is empty in Info.plist"
+            exit 1
+          }
 
       - name: Package
         run: |
