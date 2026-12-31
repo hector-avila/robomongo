@@ -8,6 +8,9 @@
 #include <QXmlStreamReader>
 #include <QDirIterator>
 #include <QBuffer>
+#include <QHash>
+#include <algorithm>
+#include <functional>
 
 #include "robomongo/core/shell/ShellRc.h"
 #include "robomongo/core/vault/Vault.h"
@@ -98,6 +101,7 @@ namespace Robomongo
     };
 
     std::vector<ConnectionSettings*>  SettingsManager::_connections;
+    QList<ConnectionGroup> SettingsManager::_groups;
     
     /**
      * Creates SettingsManager for config file in default location
@@ -518,6 +522,11 @@ namespace Robomongo
             _shellTimeoutSec = map.value("shellTimeoutSec").toInt();
         }
 
+        // 4b. Load connection groups
+        _groups.clear();
+        for (auto const &groupValue : map.value("connectionGroups").toList())
+            _groups.append(ConnectionGroup::fromVariant(groupValue.toMap()));
+
         // 5. Load connections
         _connections.clear();
 
@@ -651,6 +660,13 @@ namespace Robomongo
             list.append(conn->toVariant().toMap());
 
         map.insert("connections", list);
+
+        // 12b. Save connection groups
+        QVariantList groupList;
+        for (auto const &group : _groups)
+            groupList.append(group.toVariant());
+        map.insert("connectionGroups", groupList);
+
         map.insert("autoExec", _autoExec);
         map.insert("minimizeToTray", _minimizeToTray);
         map.insert("toolbars", _toolbars);
@@ -768,6 +784,209 @@ namespace Robomongo
             _connections.erase(it);
             delete connection;
         }
+    }
+
+    ConnectionGroup *SettingsManager::findGroup(const QString &uuid)
+    {
+        for (auto &group : _groups) {
+            if (group.uuid() == uuid)
+                return &group;
+        }
+        return nullptr;
+    }
+
+    void SettingsManager::addGroup(const ConnectionGroup &group)
+    {
+        ConnectionGroup copy(group);
+        if (copy.uuid().isEmpty())
+            copy.setUuid(QUuid::createUuid().toString());
+        _groups.append(copy);
+    }
+
+    void SettingsManager::removeGroup(const QString &uuid)
+    {
+        ConnectionGroup const *group = findGroup(uuid);
+        if (!group)
+            return;
+
+        QString const parentUuid = group->parentUuid();
+
+        // Highest order currently used by the destination parent.
+        int maxOrder = -1;
+        for (auto *connection : _connections) {
+            if (connection->groupUuid() == parentUuid)
+                maxOrder = std::max(maxOrder, connection->order());
+        }
+        for (auto const &sibling : _groups) {
+            if (sibling.parentUuid() == parentUuid)
+                maxOrder = std::max(maxOrder, sibling.order());
+        }
+
+        // Promote connections, keeping their relative order, after the existing
+        // siblings. Connections are never deleted with the group.
+        QList<ConnectionSettings *> promotedConnections;
+        for (auto *connection : _connections) {
+            if (connection->groupUuid() == uuid)
+                promotedConnections.append(connection);
+        }
+        std::stable_sort(promotedConnections.begin(), promotedConnections.end(),
+            [](ConnectionSettings *a, ConnectionSettings *b) { return a->order() < b->order(); });
+        for (auto *connection : promotedConnections) {
+            connection->setGroupUuid(parentUuid);
+            connection->setOrder(++maxOrder);
+        }
+
+        // Promote child groups, keeping their relative order.
+        QList<QString> promotedGroups;
+        for (auto const &child : _groups) {
+            if (child.parentUuid() == uuid)
+                promotedGroups.append(child.uuid());
+        }
+        std::stable_sort(promotedGroups.begin(), promotedGroups.end(),
+            [](const QString &a, const QString &b) {
+                ConnectionGroup const *ga = SettingsManager::findGroup(a);
+                ConnectionGroup const *gb = SettingsManager::findGroup(b);
+                return ga && gb && ga->order() < gb->order();
+            });
+        for (auto const &childUuid : promotedGroups) {
+            if (ConnectionGroup *child = findGroup(childUuid)) {
+                child->setParentUuid(parentUuid);
+                child->setOrder(++maxOrder);
+            }
+        }
+
+        for (int i = 0; i < _groups.size(); ++i) {
+            if (_groups.at(i).uuid() == uuid) {
+                _groups.removeAt(i);
+                break;
+            }
+        }
+    }
+
+    void SettingsManager::renameGroup(const QString &uuid, const QString &name)
+    {
+        if (auto *group = findGroup(uuid))
+            group->setName(name);
+    }
+
+    void SettingsManager::moveGroup(const QString &uuid, const QString &parentUuid, int order)
+    {
+        if (auto *group = findGroup(uuid)) {
+            group->setParentUuid(parentUuid);
+            group->setOrder(order);
+        }
+    }
+
+    void SettingsManager::setGroupOrder(const QString &uuid, int order)
+    {
+        if (auto *group = findGroup(uuid))
+            group->setOrder(order);
+    }
+
+    bool SettingsManager::isGroupDescendant(const QString &groupUuid, const QString &possibleAncestorUuid)
+    {
+        QSet<QString> visited;
+        QString current = groupUuid;
+        while (!current.isEmpty() && !visited.contains(current)) {
+            if (current == possibleAncestorUuid)
+                return true;
+
+            visited.insert(current);
+
+            ConnectionGroup const *group = findGroup(current);
+            if (!group)
+                break;
+
+            current = group->parentUuid();
+        }
+        return false;
+    }
+
+    QString SettingsManager::groupPath(const QString &groupUuid)
+    {
+        QStringList parts;
+        QSet<QString> visited;
+        QString current = groupUuid;
+
+        while (!current.isEmpty() && !visited.contains(current)) {
+            visited.insert(current);
+            ConnectionGroup const *group = findGroup(current);
+            if (!group)
+                break;
+
+            parts.prepend(group->name());
+            current = group->parentUuid();
+        }
+
+        return parts.join(QStringLiteral(" > "));
+    }
+
+    SettingsManager::ConnectionSettingsContainerType SettingsManager::connectionsInTreeOrder()
+    {
+        struct Node
+        {
+            bool isGroup = false;
+            QString uuid;
+            int order = 0;
+            int index = 0;
+        };
+
+        ConnectionSettingsContainerType result;
+
+        QHash<QString, ConnectionSettings *> connectionByUuid;
+        for (auto *connection : _connections)
+            connectionByUuid.insert(connection->uuid(), connection);
+
+        QSet<QString> visited;
+
+        std::function<void(const QString &)> appendLevel =
+            [&](const QString &parentUuid) {
+                QList<Node> nodes;
+
+                int index = 0;
+                for (auto *connection : _connections) {
+                    QString const groupUuid = connection->groupUuid();
+                    bool const inParent = parentUuid.isEmpty()
+                        ? (groupUuid.isEmpty() || !findGroup(groupUuid))
+                        : (groupUuid == parentUuid);
+                    if (inParent)
+                        nodes.append({false, connection->uuid(), connection->order(), index});
+                    ++index;
+                }
+
+                index = 0;
+                for (auto const &group : _groups) {
+                    bool const inParent = parentUuid.isEmpty()
+                        ? (group.parentUuid().isEmpty() || !findGroup(group.parentUuid()))
+                        : (group.parentUuid() == parentUuid);
+                    if (inParent)
+                        nodes.append({true, group.uuid(), group.order(), index});
+                    ++index;
+                }
+
+                std::stable_sort(nodes.begin(), nodes.end(),
+                    [](const Node &a, const Node &b) {
+                        if (a.order != b.order)
+                            return a.order < b.order;
+                        if (a.isGroup != b.isGroup)
+                            return !a.isGroup;
+                        return a.index < b.index;
+                    });
+
+                for (auto const &node : nodes) {
+                    if (!node.isGroup) {
+                        if (ConnectionSettings *connection = connectionByUuid.value(node.uuid))
+                            result.push_back(connection);
+                    }
+                    else if (!visited.contains(node.uuid)) {
+                        visited.insert(node.uuid);
+                        appendLevel(node.uuid);
+                    }
+                }
+            };
+
+        appendLevel(QString());
+        return result;
     }
 
     ConnectionSettings* SettingsManager::getConnectionSettingsByUuid(QString const& uuid) const

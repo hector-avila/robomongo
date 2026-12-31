@@ -1,6 +1,14 @@
 Download latest version:
 https://github.com/hector-avila/robomongo/releases
 
+## 2.2.0 / Dec 31, 2026
+
+### New Features
+
+- **Read-only connections**: amber lock and name for replica set secondaries.
+- **Connection folders**: group connections in a tree.
+- **Favorite connections**: pin them to the toolbar menu with their folder path.
+
 ## 2.1.1 / Dec 28, 2026
 
 ### Fixes

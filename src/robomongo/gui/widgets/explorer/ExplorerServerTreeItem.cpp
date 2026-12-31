@@ -16,6 +16,7 @@
 #include "robomongo/gui/widgets/explorer/ExplorerDatabaseTreeItem.h"
 #include "robomongo/gui/widgets/explorer/ExplorerReplicaSetFolderItem.h"
 #include "robomongo/gui/widgets/explorer/ExplorerReplicaSetTreeItem.h"
+#include "robomongo/gui/widgets/explorer/ExplorerItemDelegate.h"
 #include "robomongo/gui/dialogs/CreateDatabaseDialog.h"
 #include "robomongo/gui/GuiRegistry.h"
 
@@ -86,6 +87,7 @@ namespace Robomongo
         setText(0, buildServerName());
         setIcon(0, _server->connectionRecord()->isReplicaSet() ? GuiRegistry::instance().replicaSetIcon()
                                                                : GuiRegistry::instance().serverIcon());
+        applyServerRole(connInfo._serverRole);
         setExpanded(true);
         setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
 
@@ -230,6 +232,9 @@ namespace Robomongo
 
     void ExplorerServerTreeItem::handle(ConnectionEstablishedEvent *event)
     {
+        if (ConnectionType::ConnectionRefresh == event->connectionType)
+            applyServerRole(event->connInfo._serverRole);
+
         if (!_server->connectionRecord()->isReplicaSet() || 
             ConnectionType::ConnectionRefresh != event->connectionType)
             return;
@@ -416,6 +421,26 @@ namespace Robomongo
         _replicaSetFolder->disableSomeContextMenuActions();
     }
 
+    void ExplorerServerTreeItem::applyServerRole(ServerRole role)
+    {
+        setData(0, ExplorerItemDelegate::ServerRoleRole, static_cast<int>(role));
+
+        // Only read-only nodes get a visible badge and an explanatory tooltip.
+        QString tooltip;
+        switch (role) {
+        case ServerRole::Secondary:
+            tooltip = "Replica set secondary: read-only node";
+            break;
+        case ServerRole::Arbiter:
+            tooltip = "Replica set arbiter: read-only, does not store data";
+            break;
+        default:
+            break;
+        }
+
+        setToolTip(0, tooltip);
+    }
+
     void ExplorerServerTreeItem::replicaSetPrimaryUnreachable()
     {
         _primaryWasUnreachable = true;
@@ -425,6 +450,7 @@ namespace Robomongo
         int dbCount = 0;
         setText(0, buildServerName(&dbCount, false));
         setIcon(0, GuiRegistry::instance().replicaSetOfflineIcon());
+        applyServerRole(ServerRole::Unknown);
 
         // For system folder and database items - delete children then set disable
         QtUtils::clearChildItems(_systemFolder);

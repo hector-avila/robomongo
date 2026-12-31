@@ -71,6 +71,12 @@ namespace Robomongo
         void replicaSetPrimaryUnreachable();
 
         /**
+         * @brief Stores the node role on the item so the delegate can draw the
+         *        writable/read-only badge next to the connection name.
+         */
+        void applyServerRole(ServerRole role);
+
+        /**
          * @brief Builds server
          * @param count: Number of databases.
          *               If NULL - name will be without count of databases.

@@ -180,6 +180,8 @@ namespace Robomongo {
         _version = info._version;
         _dbVersionStr = info._dbVersionStr;
         _storageEngineType = info._storageEngineType;
+        _serverRole = info._serverRole;
+        _replicaSetName = info._replicaSetName;
         _isConnected = true;
 
         // ConnectionRefresh is used just to update connection view (_version, _storageEngineType, _repPrimary etc..)

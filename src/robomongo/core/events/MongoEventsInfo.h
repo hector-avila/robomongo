@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include "robomongo/core/Enums.h"
 #include "robomongo/core/domain/MongoCollectionInfo.h"
 
 namespace Robomongo
@@ -36,7 +37,10 @@ namespace Robomongo
         ConnectionInfo(const std::string &address, const std::vector<std::string> &databases, float version, 
                        const std::string& dbVersionStr, const std::string& storageEngine, 
                        std::string const& uuid, const std::string &driverName = "Legacy driver",
-                       const std::string &driverVersion = "4.2", int maxWireVersion = 0);
+                       const std::string &driverVersion = "4.2", int maxWireVersion = 0,
+                       ServerRole serverRole = ServerRole::Unknown,
+                       const std::string &replicaSetName = std::string(),
+                       const std::string &nodeAddress = std::string());
         const std::string _address;
         const std::vector<std::string> _databases;
         const float _version;
@@ -46,6 +50,9 @@ namespace Robomongo
         const std::string _driverName;
         const std::string _driverVersion;
         const int _maxWireVersion;
+        const ServerRole _serverRole;
+        const std::string _replicaSetName;
+        const std::string _nodeAddress;
     };
 
     IndexInfo makeIndexInfoFromBsonObj(

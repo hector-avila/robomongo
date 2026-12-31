@@ -19,6 +19,7 @@ set(SOURCES
     core/utils/DateDisplay.cpp
     core/settings/CredentialSettings.cpp
     core/settings/ConnectionSettings.cpp
+    core/settings/ConnectionGroup.cpp
     core/Event.cpp
     core/Enums.cpp
     core/EventError.cpp
@@ -122,6 +123,7 @@ set(SOURCES
     # Isolated scope #7
     gui/widgets/explorer/ExplorerServerTreeItem.cpp
     gui/widgets/explorer/ExplorerTreeWidget.cpp
+    gui/widgets/explorer/ExplorerItemDelegate.cpp
     gui/widgets/explorer/ExplorerWidget.cpp
     gui/widgets/workarea/BsonTableModel.cpp
     gui/widgets/workarea/BsonTableView.cpp

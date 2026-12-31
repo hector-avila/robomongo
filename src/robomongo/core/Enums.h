@@ -31,6 +31,19 @@ namespace Robomongo
         AutocompleteNoCollectionNames = 2
     };
 
+    /**
+     * @brief Role of the MongoDB node the connection is attached to.
+     */
+    enum class ServerRole
+    {
+        Unknown = 0,
+        Standalone,
+        Primary,
+        Secondary,
+        Arbiter,
+        Mongos
+    };
+
     const char *convertUUIDEncodingToString(UUIDEncoding uuidCode);
     UUIDEncoding convertStringToUUIDEncoding(const char *text);
 

@@ -17,6 +17,7 @@ namespace Robomongo
         struct Contents
         {
             QList<QVariantMap> connections;
+            QList<QVariantMap> connectionGroups;
             QList<QVariantMap> conversations;
 
             /** Shell startup script (rc.js), empty when not included. */

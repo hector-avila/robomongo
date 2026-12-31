@@ -126,6 +126,11 @@ namespace Robomongo
             root.insert(QStringLiteral("includesPasswords"), includePasswords);
             root.insert(QStringLiteral("connections"), connections);
 
+            QJsonArray groups;
+            for (auto const &group : SettingsManager::groups())
+                groups.append(QJsonValue::fromVariant(group.toVariant()));
+            root.insert(QStringLiteral("connectionGroups"), groups);
+
             if (includeConversations) {
                 QJsonArray conversations;
                 ai::ConversationStore store(conversationsDirectory);
@@ -206,6 +211,9 @@ namespace Robomongo
 
             for (auto const &value : root.value(QStringLiteral("connections")).toArray())
                 result.connections.append(value.toObject().toVariantMap());
+
+            for (auto const &value : root.value(QStringLiteral("connectionGroups")).toArray())
+                result.connectionGroups.append(value.toObject().toVariantMap());
 
             for (auto const &value : root.value(QStringLiteral("conversations")).toArray())
                 result.conversations.append(value.toObject().toVariantMap());

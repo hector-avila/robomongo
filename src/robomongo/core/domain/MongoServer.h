@@ -96,6 +96,12 @@ namespace Robomongo
         const std::string& getStorageEngineType() const { return _storageEngineType; }
 
         /**
+         * @brief Role of the node this connection is attached to.
+         */
+        ServerRole serverRole() const { return _serverRole; }
+        const std::string& replicaSetName() const { return _replicaSetName; }
+
+        /**
          * @brief Returns associated connection record
          */
         ConnectionSettings *connectionRecord() const;
@@ -137,6 +143,8 @@ namespace Robomongo
         float _version;
         std::string _dbVersionStr;
         std::string _storageEngineType;
+        ServerRole _serverRole = ServerRole::Unknown;
+        std::string _replicaSetName;
         ConnectionType _connectionType;
         bool _isConnected;
         int _handle;

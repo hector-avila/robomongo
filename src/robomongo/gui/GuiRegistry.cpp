@@ -56,6 +56,18 @@ namespace Robomongo
         return icon;
     }
 
+    const QIcon &GuiRegistry::readOnlyIcon() const
+    {
+        static const QIcon icon(":/robomongo/icons/read_only_16x16.png");
+        return icon;
+    }
+
+    const QIcon &GuiRegistry::favoriteIcon() const
+    {
+        static const QIcon icon(":/robomongo/icons/favorite_16x16.png");
+        return icon;
+    }
+
     const QIcon &GuiRegistry::replicaSetIcon() const
     {
         static const QIcon replicaSetIc(":/robomongo/icons/replica_set_16x16.png");

@@ -807,15 +807,40 @@ namespace Robomongo
     void MainWindow::updateConnectionsMenu()
     {
         _connectionsMenu->clear();
-        int number = 1;
-        // Populate list with connections
-        SettingsManager::ConnectionSettingsContainerType connections = AppRegistry::instance().settingsManager()->connections();
-        for (SettingsManager::ConnectionSettingsContainerType::const_iterator it = connections.begin(); it != connections.end(); ++it) {
-            ConnectionSettings *connection = *it;
-            QAction *action = new QAction(QtUtils::toQString(connection->getReadableName()), this);
-            action->setData(QVariant::fromValue(connection));
 
-            if (number <= 9 && !AppRegistry::instance().settingsManager()->disableConnectionShortcuts()) {
+        SettingsManager *settings = AppRegistry::instance().settingsManager();
+        SettingsManager::ConnectionSettingsContainerType const connections =
+            SettingsManager::connectionsInTreeOrder();
+
+        bool hasFavorites = false;
+        for (auto *connection : connections) {
+            if (connection->favorite()) {
+                hasFavorites = true;
+                break;
+            }
+        }
+
+        int number = 1;
+        for (auto *connection : connections) {
+            // With favorites configured, the toolbar list shows only those.
+            if (hasFavorites && !connection->favorite())
+                continue;
+
+            QString const path = SettingsManager::groupPath(connection->groupUuid());
+            QString const name = QtUtils::toQString(connection->getReadableName());
+            QString const label = path.isEmpty()
+                ? name : path + QStringLiteral(" > ") + name;
+
+            QAction *action = new QAction(label, this);
+            action->setData(QVariant::fromValue(connection));
+            action->setIcon(connection->favorite()
+                ? GuiRegistry::instance().favoriteIcon()
+                : (connection->isReplicaSet() ? GuiRegistry::instance().replicaSetIcon()
+                                              : GuiRegistry::instance().serverIcon()));
+            action->setToolTip(QString("%1\n%2")
+                .arg(label, QtUtils::toQString(connection->getFullAddress())));
+
+            if (number <= 9 && !settings->disableConnectionShortcuts()) {
                 action->setShortcut(QKeySequence(QString("Alt+").append(QString::number(number))));
             }
 
@@ -823,7 +848,7 @@ namespace Robomongo
             ++number;
         }
 
-        if (AppRegistry::instance().settingsManager()->connections().size() > 0)
+        if (number > 1)
             _connectionsMenu->addSeparator();
 
         // Connect action

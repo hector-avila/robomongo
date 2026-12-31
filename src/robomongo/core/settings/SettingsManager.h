@@ -9,6 +9,7 @@
 #include <cstdlib>
 
 #include "robomongo/core/Enums.h"
+#include "robomongo/core/settings/ConnectionGroup.h"
 #include "robomongo/core/settings/SettingsPaths.h"
 
 namespace Robomongo
@@ -43,6 +44,7 @@ namespace Robomongo
     {
     public:
         typedef std::vector<ConnectionSettings *> ConnectionSettingsContainerType;
+        typedef QList<ConnectionGroup> ConnectionGroupContainerType;
         typedef QMap<QString, QVariant> ToolbarSettingsContainerType;
 
         /**
@@ -97,7 +99,29 @@ namespace Robomongo
          * @brief Returns list of connections
          */
         ConnectionSettingsContainerType connections() const { return _connections; }
-        
+
+        /**
+         * @brief Connection groups (tree in the connections dialog).
+         */
+        static ConnectionGroupContainerType groups() { return _groups; }
+        static ConnectionGroup *findGroup(const QString &uuid);
+        static void addGroup(const ConnectionGroup &group);
+        static void removeGroup(const QString &uuid);
+        static void renameGroup(const QString &uuid, const QString &name);
+        static void moveGroup(const QString &uuid, const QString &parentUuid, int order);
+        static void setGroupOrder(const QString &uuid, int order);
+
+        /**
+         * @brief True when 'groupUuid' is 'possibleAncestorUuid' or one of its descendants.
+         */
+        static bool isGroupDescendant(const QString &groupUuid, const QString &possibleAncestorUuid);
+
+        /** "parent / child" path of a group (empty for the root). */
+        static QString groupPath(const QString &groupUuid);
+
+        /** Connections in the same order they appear in the connections tree. */
+        static ConnectionSettingsContainerType connectionsInTreeOrder();
+
         ToolbarSettingsContainerType toolbars() const { return _toolbars; }
 
         void setUuidEncoding(UUIDEncoding encoding) { _uuidEncoding = encoding; }
@@ -376,6 +400,9 @@ namespace Robomongo
          * @brief List of connections
          */
         static std::vector<ConnectionSettings*> _connections;
+
+        // Connection tree groups.
+        static QList<ConnectionGroup> _groups;
 
         ToolbarSettingsContainerType _toolbars;
 

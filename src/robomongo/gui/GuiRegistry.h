@@ -32,6 +32,12 @@ namespace Robomongo
         const QIcon& serverImportedIcon() const;
         const QIcon& serverPrimaryIcon() const;
         const QIcon& serverSecondaryIcon() const;
+
+        /**
+         * @brief Badge shown next to the connection name when the node is read-only.
+         */
+        const QIcon& readOnlyIcon() const;
+        const QIcon& favoriteIcon() const;
         const QIcon& replicaSetIcon() const;
         const QIcon& replicaSetOfflineIcon() const;
         const QIcon& saveIcon() const;

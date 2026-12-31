@@ -3,6 +3,7 @@
 #include "robomongo/gui/widgets/explorer/ExplorerTreeItem.h"
 #include "robomongo/gui/widgets/explorer/ExplorerDatabaseTreeItem.h"
 #include "robomongo/gui/widgets/explorer/ExplorerReplicaSetTreeItem.h"
+#include "robomongo/gui/widgets/explorer/ExplorerItemDelegate.h"
 #include <QContextMenuEvent>
 #include <robomongo/gui/GuiRegistry.h>
 
@@ -22,6 +23,7 @@ namespace Robomongo
         setHeaderHidden(true);
         setSelectionMode(QAbstractItemView::SingleSelection);
         setExpandsOnDoubleClick(false);
+        setItemDelegate(new ExplorerItemDelegate(this));
     }
 
     void ExplorerTreeWidget::contextMenuEvent(QContextMenuEvent *event)

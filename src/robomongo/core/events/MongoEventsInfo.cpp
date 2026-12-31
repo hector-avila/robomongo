@@ -50,13 +50,15 @@ namespace Robomongo
             _uuid(uuid),
             _driverName("Legacy driver"),
             _driverVersion("4.2"),
-            _maxWireVersion(0)
+            _maxWireVersion(0),
+            _serverRole(ServerRole::Unknown)
         {}
 
         ConnectionInfo::ConnectionInfo(const std::string &address, const std::vector<std::string> &databases, 
             float version, const std::string& dbVersionStr, const std::string& storageEngine,
             std::string const& uuid, const std::string &driverName, const std::string &driverVersion,
-            int maxWireVersion) :
+            int maxWireVersion, ServerRole serverRole, const std::string &replicaSetName,
+            const std::string &nodeAddress) :
            _address(address),
            _databases(databases),
            _version(version),
@@ -65,6 +67,9 @@ namespace Robomongo
            _uuid(uuid),
            _driverName(driverName),
            _driverVersion(driverVersion),
-           _maxWireVersion(maxWireVersion)
+           _maxWireVersion(maxWireVersion),
+           _serverRole(serverRole),
+           _replicaSetName(replicaSetName),
+           _nodeAddress(nodeAddress)
         {}
 }

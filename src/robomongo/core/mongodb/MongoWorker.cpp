@@ -258,6 +258,37 @@ namespace Robomongo
                 conn->auth(authParams);
             }
 
+            // Best effort: ask the node for its role so the explorer can show
+            // whether this connection is writable or read-only.
+            ServerRole serverRole = ServerRole::Unknown;
+            std::string replicaSetName;
+            std::string nodeAddress;
+            try {
+                mongo::BSONObj isMasterReply;
+                mongo::BSONObj const isMasterCmd = mongo::BSONObjBuilder().append("isMaster", 1).obj();
+                if (conn->runCommand("admin", isMasterCmd, isMasterReply)) {
+                    bool const isMaster = isMasterReply.getBoolField("ismaster")
+                                       || isMasterReply.getBoolField("isWritablePrimary");
+                    bool const isSecondary = isMasterReply.getBoolField("secondary");
+                    bool const isArbiter = isMasterReply.getBoolField("arbiterOnly");
+                    std::string const msg = isMasterReply.getStringField("msg");
+                    replicaSetName = isMasterReply.getStringField("setName");
+                    nodeAddress = isMasterReply.getStringField("me");
+
+                    if (msg == "isdbgrid")
+                        serverRole = ServerRole::Mongos;
+                    else if (isArbiter)
+                        serverRole = ServerRole::Arbiter;
+                    else if (isSecondary)
+                        serverRole = ServerRole::Secondary;
+                    else if (isMaster)
+                        serverRole = replicaSetName.empty() ? ServerRole::Standalone : ServerRole::Primary;
+                }
+            }
+            catch (const std::exception &) {
+                // Role detection must never make a working connection fail.
+            }
+
             boost::scoped_ptr<MongoClient> client(getClient());
             ModernDriverInfo driverInfo = ModernConnectionProbe().probe(*_connSettings);
             _modernDriverEnabled = driverInfo.modernServer;
@@ -284,7 +315,7 @@ namespace Robomongo
             auto connInfo = ConnectionInfo(_connSettings->getFullAddress(), dbNames, client->getVersion(), 
                                            client->dbVersionStr(), client->getStorageEngineType(),
                                            event->uuid, driverInfo.driverName, driverInfo.driverVersion,
-                                           driverInfo.maxWireVersion);
+                                           driverInfo.maxWireVersion, serverRole, replicaSetName, nodeAddress);
 
             // todo: two ctors for rep.set and single server.
             reply(event->sender(), new EstablishConnectionResponse(this, connInfo, event->connectionType, 

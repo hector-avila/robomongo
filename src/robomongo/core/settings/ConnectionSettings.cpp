@@ -79,7 +79,10 @@ namespace Robomongo
         setServerHost(QtUtils::toStdString(map.value("serverHost").toString().left(maxLength)));
         setServerPort(map.value("serverPort").toInt());
         setDefaultDatabase(QtUtils::toStdString(map.value("defaultDatabase").toString()));
-        setReplicaSet(map.value("isReplicaSet").toBool());       
+        setReplicaSet(map.value("isReplicaSet").toBool());
+        setGroupUuid(map.value("groupUuid").toString());
+        setOrder(map.value("order").toInt());
+        setFavorite(map.value("favorite").toBool());
         
         QVariantList list = map.value("credentials").toList();
         for (QVariantList::const_iterator it = list.begin(); it != list.end(); ++it) {
@@ -142,6 +145,9 @@ namespace Robomongo
         setDefaultDatabase(source->defaultDatabase());
         setImported(source->imported());
         setReplicaSet(source->isReplicaSet());
+        setGroupUuid(source->groupUuid());
+        setOrder(source->order());
+        setFavorite(source->favorite());
 
         clearCredentials();
         QList<CredentialSettings *> cred = source->credentials();
@@ -184,7 +190,10 @@ namespace Robomongo
         map.insert("credentials", list);
         map.insert("ssh", _sshSettings->toVariant());
         map.insert("ssl", _sslSettings->toVariant());
-        map.insert("uuid", _uuid); 
+        map.insert("uuid", _uuid);
+        map.insert("groupUuid", _groupUuid);
+        map.insert("order", _order);
+        map.insert("favorite", _favorite);
 
         return map;
     }

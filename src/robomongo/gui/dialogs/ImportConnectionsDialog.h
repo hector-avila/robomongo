@@ -4,6 +4,7 @@
 #include <QDialog>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QVariantMap>
 
 QT_BEGIN_NAMESPACE
 class QCheckBox;
@@ -66,6 +67,7 @@ namespace Robomongo
         bool _applied;
         QByteArray _pendingShellScript;
         QJsonArray _conversations;
+        QList<QVariantMap> _groups;
         QList<ImportedEntry> _entries;
     };
 }

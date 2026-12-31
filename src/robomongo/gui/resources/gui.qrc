@@ -36,6 +36,8 @@
         <file>icons/server_16x16.png</file>
         <file>icons/server_primary_16x16.png</file>
         <file>icons/server_secondary_16x16.png</file>
+        <file>icons/read_only_16x16.png</file>
+        <file>icons/favorite_16x16.png</file>
         <file>icons/server_imported_16x16.png</file>
         <file>icons/replica_set_16x16.png</file>
         <file>icons/replica_set_offline_16x16.png</file>

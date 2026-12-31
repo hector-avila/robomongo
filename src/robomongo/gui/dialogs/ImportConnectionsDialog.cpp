@@ -200,6 +200,7 @@ namespace Robomongo
         }
 
         _pendingShellScript = contents.shellScript;
+        _groups = contents.connectionGroups;
         bool const hasScript = !contents.shellScript.isEmpty();
         _importShellScriptCheckBox->setEnabled(hasScript);
         _importShellScriptCheckBox->setChecked(hasScript && !ShellRc::exists());
@@ -342,6 +343,18 @@ namespace Robomongo
     void ImportConnectionsDialog::apply()
     {
         SettingsManager *settings = AppRegistry::instance().settingsManager();
+
+        // Groups must exist before the connections that reference them are added.
+        for (auto const &map : _groups) {
+            ConnectionGroup const group = ConnectionGroup::fromVariant(map);
+            if (!group.uuid().isEmpty() && !SettingsManager::findGroup(group.uuid()))
+                SettingsManager::addGroup(group);
+        }
+        for (auto const &group : SettingsManager::groups()) {
+            if (!group.parentUuid().isEmpty() && !SettingsManager::findGroup(group.parentUuid()))
+                SettingsManager::moveGroup(group.uuid(), QString(), group.order());
+        }
+
         int replaced = 0;
         int added = 0;
 

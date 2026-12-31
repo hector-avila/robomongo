@@ -151,6 +151,18 @@ namespace Robomongo
         QString uuid() const { return _uuid; }
         void setUuid(QString const& uuid) { _uuid = uuid; }
 
+        /** Group that contains this connection (empty = root). */
+        QString groupUuid() const { return _groupUuid; }
+        void setGroupUuid(const QString &groupUuid) { _groupUuid = groupUuid; }
+
+        /** Order inside its group. */
+        int order() const { return _order; }
+        void setOrder(int order) { _order = order; }
+
+        /** True when the connection is pinned to the toolbar favorites list. */
+        bool favorite() const { return _favorite; }
+        void setFavorite(bool favorite) { _favorite = favorite; }
+
     private:
         CredentialSettings *findCredential(const std::string &databaseName) const;
 
@@ -180,6 +192,11 @@ namespace Robomongo
         // UUID string taken from QUuid. 
         // It is used to identify the unique ID of a connection settings object
         QString _uuid;
+
+        // Connection tree location.
+        QString _groupUuid;
+        int _order = 0;
+        bool _favorite = false;
     };
 }
 
